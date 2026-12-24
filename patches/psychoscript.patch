@@ -1,0 +1,17 @@
+--- a/psychoscript/src/vm.blood
++++ b/psychoscript/src/vm.blood
+@@ -3678,6 +3678,14 @@
+     while i < n {
+         roots.push(vm.program.consts[i])
+         i += 1u64
++    }
++    // UTF-16 literals and template fragments can bypass the intern table. Their
++    // bytecode still names these ids even before the first execution of a site.
++    for id in vm.program.const_strs { roots.push(val_str(id)) }
++    for site in vm.program.templates {
++        for id in site.cooked {
++            if id >= 0i32 { roots.push(val_str(id.to_u32())) }
++        }
+     }
+     let mc_vals: Vec<Slot> = vm.module_cache.values()
+     i = 0u64

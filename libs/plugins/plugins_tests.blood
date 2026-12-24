@@ -122,3 +122,30 @@ test "a timer rings when the host ticks" {
         assert(rang.wake_in is .None)
     }
 }
+
+test "MCP tool titles survive collection after browsing a large catalog" {
+    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+        let (manifest, modules) = folder("mcp-tools")?
+        let (box, _) = Sandbox.start(move manifest, std.sys.Fs.read_text(RUNTIME)?, modules.view_of(), World { store: empty(), prefs: empty(), environment: empty() })?
+        let search = box.invoke(1, .View { id: "search", hook: .Render }, [])?
+        assert(search.calls.len() == 1 && search.calls[0].method == "MCP.Tools")
+        let tools = std.buf.new<std.json.Value>()
+        // Rendering the catalog creates enough temporary strings for the VM to recycle ids.
+        for i in 0..3200 {
+            tools.push(std.json.Value.parse("""
+                {"server":"notes","serverTitle":"Notes","name":"append_${i}","title":"Append ${i}",
+                 "description":"Add a line to the open note.","repeatable":false,
+                 "input":{"properties":{"text":{"type":"string"}},"required":["text"]}}
+                """)?)
+        }
+        let listed = box.settle(search.calls[0].id, true, .List(tools))?
+        assert(listed.results.len() == 1 && listed.results[0].ok)
+        let props = std.json.Value.parse("{\"server\":\"notes\",\"tool\":\"append_0\"}")?
+        let form = box.invoke(2, .View { id: "tool", hook: .Render }, [props.clone()])?
+        assert(form.results.len() == 1 && form.results[0].ok)
+        let ask = box.invoke(3, .View { id: "tool", hook: .Submit }, [std.json.Value.parse("{\"text\":\"Record demo\"}")?, props])?
+        assert(ask.calls.len() == 1 && ask.calls[0].method == "Alert.Confirm")
+        assert(ask.calls[0].args[0].get("title")? == .Str("Run “Append 0” in Notes?"))
+        assert(form.results[0].value.get("title")? == .Str("Append 0 · Notes"))
+    }
+}

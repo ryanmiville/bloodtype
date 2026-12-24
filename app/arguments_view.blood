@@ -12,20 +12,25 @@ priv const CHIP_H: f32 = 32.0
 fn arguments_bar(s: State, f: Filling, mut look: kit.Look, mut v: ui.View<Msg>) {
     let type_ = look.style.types.search
     kit.search_mark(mut look, mut v)
+    // Reserve the magnifier, icon, insets and gaps before sharing space among fields.
+    let room = look.style.panel_w() - 2.0 * std.num.max(look.style.list_inset + 10.0, 18.0) - 80.0
     if f.origin is .Row {
         // The field is as wide as what was typed, so the chips follow it.
         let wide = std.num.clamp(look.texts.widths.of(mut v, s.query.value, type_) + 2.0, 4.0, 360.0)
+        room -= wide
         // The same node as without fields: under another it would lose the keyboard as they appear.
         kit.field(look, mut v, "query", "", s.query, type_, { move change => .Typed(change) }, .Fixed(wide))
         hears_mods(mut v)
     } else {
         let typed = s.query.value.trim().clone()
         let lead = look.texts.widths.cut(mut v, if typed.is_empty() { f.title } else { typed }, type_, 240.0)
+        room -= look.texts.widths.of(mut v, lead, type_)
         kit.label(look, mut v, "lead", lead, type_, .Text)
     }
     icon(s, mut look, mut v, "icon", f.icon, Slot.square(22.0, look.palette.ground()))
+    let limit = std.num.max(64.0, std.f32.floor(room / f.specs.len().to_f32()) - 10.0)
     v.row("args", ui.Box { w: .Fill, gap: 5.0, align: .Center }) { mut v =>
-        for i in 0..f.specs.len() { chip(f.specs[i], f.inputs[i], i, f.focus == i && s.phase is .Arguments(_), mut look, mut v) }
+        for i in 0..f.specs.len() { chip(f.specs[i], f.inputs[i], limit, i, f.focus == i && s.phase is .Arguments(_), mut look, mut v) }
     }
 }
 
@@ -39,15 +44,15 @@ fn argument_keys(s: State, mut v: ui.View<Msg>) {
         if at_edge(s, true) { v.key(.Right, ui.Mods {}, .Host(.StepArgument(.Next))) }
         if at_edge(s, false) { v.key(.Left, ui.Mods {}, .Host(.StepArgument(.Back))) }
     } else if s.phase is .Open(_) && inline(s) {
-        v.key(.Tab, ui.Mods {}, .Host(.StepArgument(.Next)))
+        // Root Tab shares its binding with Quick AI (ai_tab).
         let q = s.query.selection
         if q.empty() && q.caret == s.query.value.len() { v.key(.Right, ui.Mods {}, .Host(.StepArgument(.Next))) }
     }
 }
 
-/// One field, as wide as its placeholder; an optional one wears a small "?" at its corner, as
+/// One field, growing with the typed text; an optional one wears a small "?" at its corner, as
 /// Raycast's do.
-priv fn chip(a: bloodtype.plugins.Argument, input: ArgInput, at: u64, on: bool, mut look: kit.Look, mut v: ui.View<Msg>) {
+priv fn chip(a: bloodtype.plugins.Argument, input: ArgInput, limit: f32, at: u64, on: bool, mut look: kit.Look, mut v: ui.View<Msg>) {
     let letters: u64 = 0
     for _c in a.placeholder.chars() { letters += 1 }
     let wide = std.num.clamp(letters.to_f32() * 9.5 + 26.0, 84.0, 200.0)
@@ -56,6 +61,8 @@ priv fn chip(a: bloodtype.plugins.Argument, input: ArgInput, at: u64, on: bool, 
         let shown = if k < a.choices.len() { a.choices[k].title.clone() } else { "" }
         wide = look.texts.widths.of(mut v, shown, CHIP) + 37.0
     }
+    if input is .Text(edit) { wide = std.num.max(wide, look.texts.widths.of(mut v, edit.value, CHIP) + 28.0) }
+    wide = std.num.min(wide, limit)
     v.stack("arg-${at}", ui.Box { w: .Fixed(wide + 5.0), h: .Fixed(CHIP_H + 10.0) }) { mut v =>
         v.col("field", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 0.0, right: 5.0, top: 5.0, bottom: 5.0, specified: true } }) { mut v =>
             match input {
@@ -72,7 +79,8 @@ priv fn chip(a: bloodtype.plugins.Argument, input: ArgInput, at: u64, on: bool, 
                     })
                     v.row("input", ui.Box { style, w: .Fill, h: .Fixed(CHIP_H), gap: 6.0, align: .Center }) { mut v =>
                         v.on_click(.Host(.PressArgument(at)))
-                        kit.label(look, mut v, "text", if k < a.choices.len() { a.choices[k].title } else { "" }, CHIP, .Text)
+                        let label = look.texts.widths.cut(mut v, if k < a.choices.len() { a.choices[k].title } else { "" }, CHIP, wide - 37.0)
+                        kit.label(look, mut v, "text", label, CHIP, .Text)
                         look.icons.draw(mut v, "chevron", "bloodtype-chevron-down", 14.0, look.palette.rgba(.SecondaryText))
                     }
                 }

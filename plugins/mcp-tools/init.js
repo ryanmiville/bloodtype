@@ -106,7 +106,6 @@ module.exports = plugin.defineLauncher((ctx) => {
         ctx.AddItems({
             id: "pinned",
             items: pins().map((p) => {
-                const text = Object.keys(p.args).length ? undefined : schema.typed(p.tool.input);
                 return {
                     id: p.id,
                     title: p.tool.title,
@@ -114,15 +113,19 @@ module.exports = plugin.defineLauncher((ctx) => {
                     icon: iconOf(p.tool),
                     // A single word here would offer the row for any text typed after it.
                     keywords: [p.tool.name, `${p.tool.server} ${p.tool.title}`],
-                    argument: text ? text.title : undefined,
+                    arguments: Object.keys(p.args).length ? [] : schema.commandArguments(p.tool.input),
                 };
             }),
-            run(id, text) {
+            run(id, _text, values) {
                 const p = pins().find((x) => x.id === id);
                 if (!p) return undefined;
                 if (Object.keys(p.args).length) return run(p.tool, p.args);
-                const takes = schema.typed(p.tool.input);
-                if (takes && text) return run(p.tool, { [takes.name]: text });
+                if (values) {
+                    const parsed = schema.read(p.tool.input, values);
+                    if (!Object.keys(parsed.errors).length) return run(p.tool, parsed.args);
+                    errors = parsed.errors;
+                    return { push: "tool", props: { server: p.tool.server, tool: p.tool.name, args: values } };
+                }
                 return start(p.tool);
             },
         });

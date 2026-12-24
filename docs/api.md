@@ -582,6 +582,7 @@ One row of data the host ranks with the launcher's own search.
 | `subtitle?` | `string` | A quiet detail. |
 | `keywords?` | `string[]` | Words that find it without ranking it. |
 | `icon?` | `Image` | The row's icon. |
+| `arguments?` | `ArgumentSpec[]` | Publish this item as a command with up to three inline fields. Its item ID stays the same. The first text field also accepts text after a keyword or alias. Use this or `argument`, never both. |
 | `argument?` | `string` | The row takes typed text, and this names it (`Query`). Typing one of its keywords (or its alias), a space and the text offers the row first, and picking it passes the text to `run`. |
 
 ### ItemsSpec
@@ -592,7 +593,7 @@ A group of rows for root search: every emoji, every quicklink. Adding a group wi
 |---|---|---|
 | `id` | `string` | The group's id. |
 | `items` | `ItemSpec[]` | The rows. No JavaScript runs while the user types: the host ranks these. |
-| `run` | `(itemId: string, argument?: string) => void \| Nav \| Promise<void \| Nav>` | Runs when one of the rows is picked, with the typed text when the row takes an `argument` (`undefined` when it was picked without one). |
+| `run` | `(itemId: string, argument?: string, values?: Record<string, string>) => void \| Nav \| Promise<void \| Nav>` | Rows with `argument` receive typed text as the second parameter. Rows with `arguments` receive `undefined` there and the named values as the third parameter. |
 
 ### CalcSetSpec
 

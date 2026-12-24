@@ -112,8 +112,11 @@ fn open_arguments(mut s: State, action: bloodtype.launcher.ActionId, info: blood
 priv fn picked_command(s: State) -> Option<(bloodtype.launcher.ActionId, bloodtype.plugins.Command)> {
     if !s.stack.is_empty() || s.phase.row() >= s.rows.len() { return .None }
     let .Action(id) = s.rows[s.phase.row()].target.clone() else { return .None }
-    let .PluginCommand { plugin, command } = id.clone() else { return .None }
-    let .Some(info) = command_of(s, plugin, "${plugin}.${command}") else { return .None }
+    let info = match id {
+        .PluginCommand { plugin, command } => command_of(s, plugin, "${plugin}.${command}")?
+        .PluginItem { plugin, group, item } => item_command(s, plugin, group, item)?
+        _ => return .None
+    }
     if info.arguments.is_empty() || info.opens_view is .Some(_) { .None } else { .Some((id, info)) }
 }
 

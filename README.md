@@ -9,6 +9,10 @@ Press **⌥Space** to summon the panel, type to search, **↵** to run, **esc** 
 
 It finds apps, files and commands, answers math, units, dates and currencies as you type, and comes with plugins for clipboard history, emoji, snippets, quicklinks, window management, your calendar, system actions and the pages of System Settings. Quick AI answers through your own [OpenCode](https://opencode.ai), and can use the launcher itself. The tools of your MCP servers there run from the launcher too, with no model (**Search MCP Tools**, or `@linear`). An answer that used them can be kept as a command (⌘K → **Save as Command**), which can have the model answer again from fresh data.
 
+In **Search MCP Tools**, pick a tool and press **⇧⌘P** to pin it as a command. Find it by name in root search, press **Tab** to fill its required arguments and **Return** to run it. For example, pin Platelet’s **Append To Note** and type the text right beside the search. The server uses the open note when you leave the optional note name out.
+
+Up to three required text, number or choice fields fit inline. For structured inputs or more fields, the command opens a form. To supply optional values, open the original tool in **Search MCP Tools**. **Pin with These Values** on a result keeps those values for next time.
+
 ## Install on a Mac
 
 You need Apple Silicon and macOS 26 or later. With [Homebrew](https://brew.sh):

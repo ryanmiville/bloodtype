@@ -17,7 +17,7 @@ pub struct Contributions {
 /// A command in root search.
 @derive(Eq, std.Json)
 pub struct Command {
-    /// `<plugin>.<command>`.
+    /// `<plugin>.<command>`, or the local item id inside a group.
     pub id: str
     pub title: str
     pub subtitle: Option<str>
@@ -49,7 +49,12 @@ pub struct ArgumentChoice { pub title: str, pub value: str }
 
 /// A list of items in root search, all run by one function.
 @derive(Eq, std.Json)
-pub struct Group { pub id: str, pub items: Vec<GroupItem> }
+pub struct Group {
+    pub id: str
+    pub items: Vec<GroupItem>
+    /// Items with native arguments, kept separate so ordinary lists need no scan on selection.
+    pub commands: Vec<Command> = []
+}
 
 @derive(Eq, std.Json)
 pub struct GroupItem {

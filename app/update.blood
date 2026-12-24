@@ -374,8 +374,14 @@ pub fn run(mut s: State, id: bloodtype.launcher.ActionId, launch: Launch, mut cm
             "ai.history" => open_history(mut s, mut cmds)
             _ => return native_command(mut s, name, mut cmds) ?? .Err("There is no command `${name}`")
         }
-        .PluginCommand { plugin, command } => return run_plugin_command(mut s, plugin, command, launch, mut cmds)
-        .PluginItem { plugin, group, item } => run_plugin_item(mut s, plugin, group, item, launch.text)
+        .PluginCommand { plugin, command } => {
+            let .Some(info) = command_of(s, plugin, "${plugin}.${command}") else { return .Err("no command `${plugin}.${command}`") }
+            return launch_command(mut s, id, plugin, move info, launch, mut cmds)
+        }
+        .PluginItem { plugin, group, item } => {
+            if item_command(s, plugin, group, item) is .Some(info) { return launch_command(mut s, id, plugin, move info, launch, mut cmds) }
+            run_plugin_item(mut s, plugin, group, item, launch.text)
+        }
         .Fallback { plugin, fallback } => run_fallback(mut s, plugin, fallback, launch.query ?? launch.text ?? "")
         .File(path) => { own_service(mut s, .OpenPath, [.Str(path.clone())]); dispatch(mut s, .Dismiss, mut cmds) }
         .Ask(server) => ask_server(mut s, server, launch.text ?? "", mut cmds)

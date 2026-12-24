@@ -149,3 +149,37 @@ test "MCP tool titles survive collection after browsing a large catalog" {
         assert(form.results[0].value.get("title")? == .Str("Append 0 · Notes"))
     }
 }
+
+test "pinned MCP commands accept named fields and keep the confirmation before the call" {
+    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+        let (manifest, modules) = folder("mcp-tools")?
+        let store = std.json.Value.parse("""
+            {"pins":[
+              {"id":"notes.append","args":{},"tool":{"server":"notes","serverTitle":"Notes","name":"append","title":"Append","repeatable":false,
+                "input":{"properties":{"note":{"type":"string"},"text":{"type":"string"}},"required":["text"]}}},
+              {"id":"notes.move","args":{},"tool":{"server":"notes","serverTitle":"Notes","name":"move","title":"Move","repeatable":true,
+                "input":{"properties":{"line":{"type":"integer"},"where":{"enum":["top","end"]},"copy":{"type":"boolean"}},"required":["line","where","copy"]}}},
+              {"id":"notes.batch","args":{},"tool":{"server":"notes","serverTitle":"Notes","name":"batch","title":"Batch",
+                "input":{"properties":{"rows":{"type":"array"}},"required":["rows"]}}},
+              {"id":"notes.saved","args":{"text":"fixed"},"tool":{"server":"notes","serverTitle":"Notes","name":"append","title":"Append","repeatable":true,
+                "input":{"properties":{"text":{"type":"string"}},"required":["text"]}}}
+            ]}
+            """)?
+        let (box, start) = Sandbox.start(move manifest, std.sys.Fs.read_text(RUNTIME)?, modules.view_of(), World { store, prefs: empty(), environment: empty() })?
+        let adds = start.contributions ?? Contributions {}
+        let g = adds.groups[0]
+        assert(g.items.len() == 1 && g.items[0].id == "notes.batch")
+        assert(g.commands.len() == 3 && g.commands[2].arguments.is_empty())
+        let fields = g.commands[0].arguments
+        assert(fields.len() == 1 && fields[0].name == "text" && fields[0].required)
+        assert(g.commands[1].arguments[1].kind == "dropdown")
+        let step = box.invoke(1, .Group("pinned"), [.Str("notes.append"), std.json.Value.parse("{\"text\":\"Buy groceries\"}")?])?
+        assert(step.calls.len() == 1 && step.calls[0].method == "Alert.Confirm")
+        let cancel = box.settle(step.calls[0].id, true, .Bool(false))?
+        assert(cancel.calls.is_empty())
+        let moved = box.invoke(2, .Group("pinned"), [.Str("notes.move"), std.json.Value.parse("{\"line\":\"2\",\"where\":\"end\",\"copy\":\"Yes\"}")?])?
+        let call = moved.calls[moved.calls.len() - 1]
+        assert(call.method == "MCP.Call")
+        assert(call.args[2] == std.json.Value.parse("{\"line\":2,\"where\":\"end\",\"copy\":true}")?)
+    }
+}

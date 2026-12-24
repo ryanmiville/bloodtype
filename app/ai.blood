@@ -194,8 +194,9 @@ pub fn ask_server(mut s: State, server: str, text: str, mut cmds: ui.Cmds<Msg>) 
     if !text.trim().is_empty() { tell(mut s, .Ask { text: text.clone(), now_ms: s.now_ms }, mut cmds) }
 }
 
-/// "@li" ⇥ completes the mention, as ↵ does; any other text is asked.
+/// Root Tab enters a command field first, then completes a mention or asks Quick AI.
 priv fn ai_tab(mut s: State, mut cmds: ui.Cmds<Msg>) {
+    if inline(s) { step_argument(mut s, .Next, mut cmds); return }
     let row = s.phase.row()
     if row < s.rows.len() { if s.rows[row].target.clone() is .Mention(server) { complete_mention(mut s, server, mut cmds); return } }
     ask_from_root(mut s, s.query.value.clone(), mut cmds)

@@ -79,11 +79,16 @@ fn command_of(s: State, plugin: str, id: str) -> Option<bloodtype.plugins.Comman
     .None
 }
 
-/// Runs plugin command `command`; from the launcher or a hotkey, one with arguments shows their
-/// fields unless the launch already filled them, as Raycast does.
-pub fn run_plugin_command(mut s: State, plugin: str, command: str, launch: Launch, mut cmds: ui.Cmds<Msg>) -> Result<(), str> {
-    let id = "${plugin}.${command}"
-    let .Some(info) = command_of(s, plugin, id) else { return .Err("no command `${id}`") }
+/// Commands and dynamic command items share the same fields, but keep their original action ids.
+fn item_command(s: State, plugin: str, group: str, item: str) -> Option<bloodtype.plugins.Command> {
+    let .Some(p) = s.plugins.get(plugin) else { return .None }
+    for g in p.adds.groups {
+        if g.id == group { for c in g.commands { if c.id == item { return .Some(c.clone()) } } }
+    }
+    .None
+}
+
+fn launch_command(mut s: State, action: bloodtype.launcher.ActionId, plugin: str, move info: bloodtype.plugins.Command, launch: Launch, mut cmds: ui.Cmds<Msg>) -> Result<(), str> {
     if info.window && !by_hand(s, launch) { return .Err(only_by_hand(info.title)) }
     if info.opens_view is .Some(_) { return start(mut s, PluginStart { plugin: plugin.clone(), command: info, props: launch.context.clone() }, mut cmds) }
     let bare = launch.text is .None && launch.arguments.is_empty()
@@ -92,14 +97,18 @@ pub fn run_plugin_command(mut s: State, plugin: str, command: str, launch: Launc
     match filled {
         .Err(why) => .Err(why)
         .Ok(.Missing(name)) => {
-            if !ask { return .Err("`${id}` needs its `${name}` argument") }
-            open_arguments(mut s, .PluginCommand { plugin: plugin.clone(), command: command.clone() }, info, launch, mut cmds)
+            if !ask { return .Err("`${info.id}` needs its `${name}` argument") }
+            open_arguments(mut s, action, info, launch, mut cmds)
             .Ok(())
         }
         .Ok(.Ready(values)) => {
-            if ask && bare { open_arguments(mut s, .PluginCommand { plugin: plugin.clone(), command: command.clone() }, info, launch, mut cmds); return .Ok(()) }
+            if ask && bare { open_arguments(mut s, action, info, launch, mut cmds); return .Ok(()) }
             let named = std.json.object()
             for pair in values { named.push(pair.0, .Str(pair.1.clone())) }
+            if action is .PluginItem { group, item, .. } {
+                invoke(mut s, plugin, .Group(group.clone()), [.Str(item.clone()), std.json.ObjectBuilder.finish(move named)], .Root(plugin.clone()))
+                return .Ok(())
+            }
             let props = std.json.object()
             props.push("arguments", std.json.ObjectBuilder.finish(move named))
             props.push("launchType", .Str(launch.how.name()))
@@ -130,7 +139,7 @@ fn go(mut s: State, it: PluginStart, mut cmds: ui.Cmds<Msg>) {
 }
 
 /// Runs a plugin's root item, with the text typed after its keyword.
-pub fn run_plugin_item(mut s: State, plugin: str, group: str, item: str, text: Option<str>) {
+fn run_plugin_item(mut s: State, plugin: str, group: str, item: str, text: Option<str>) {
     let args: Vec<std.json.Value> = [.Str(item.clone())]
     if text is .Some(t) { args.push(.Str(t.clone())) }
     invoke(mut s, plugin, .Group(group.clone()), move args, .Root(plugin.clone()))

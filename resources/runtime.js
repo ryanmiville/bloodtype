@@ -129,11 +129,23 @@ const $bloodtype = (function () {
       const id = need(spec, "AddItems", "id");
       const run = needFn(spec, "AddItems", "run");
       if (!Array.isArray(spec.items)) throw new Error("AddItems: `items` must be an array");
-      const items = spec.items.map(function (it, i) {
+      const items = [], commands = [];
+      spec.items.forEach(function (it, i) {
         if (text(it, "id") === null || text(it, "title") === null) throw new Error("AddItems: item " + i + " needs an `id` and a `title`");
-        return { id: it.id, title: it.title, subtitle: text(it, "subtitle"), keywords: list(it, "keywords"), icon: icon(it), argument: text(it, "argument") };
+        if (it.arguments != null) {
+          if (it.argument != null) throw new Error("AddItems: choose either argument or arguments");
+          const info = command({ ...it, window: false }, "AddItems", it.id);
+          info.id = it.id;
+          info.arguments = readArguments(it);
+          commands.push(info);
+        } else {
+          items.push({ id: it.id, title: it.title, subtitle: text(it, "subtitle"), keywords: list(it, "keywords"), icon: icon(it), argument: text(it, "argument") });
+        }
       });
-      groups = put(groups, { info: { id: id, items: items }, run: run });
+      groups = put(groups, { info: { id: id, items: items, commands: commands }, run: function (item, value) {
+        if (value && typeof value === "object") return run(item, undefined, value);
+        return value === undefined ? run(item) : run(item, value);
+      } });
     },
     AddView(spec) {
       const id = need(spec, "AddView", "id");

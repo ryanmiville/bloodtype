@@ -86,25 +86,30 @@ pub fn note(mut s: State, plugin: str, kind: bloodtype.control.LogKind, text: st
     s.plugins.journal.push(Logged { plugin: plugin.clone(), entry: bloodtype.control.LogEntry { at_ms: s.now_ms, kind, text: text.clone() } })
 }
 
+priv fn command_item(manifest: bloodtype.plugins.Manifest, c: bloodtype.plugins.Command, move key: str) -> bloodtype.catalog.Item {
+    // The first text argument can be typed after a keyword ("weather oslo").
+    let argument: Option<str> = .None
+    for a in c.arguments { if argument is .None && a.kind == "text" { argument = .Some(a.placeholder.clone()) } }
+    bloodtype.catalog.Item {
+        key
+        title: c.title.clone()
+        kind: .PluginCommand
+        subtitle: .Some(c.subtitle.clone() ?? manifest.name.clone())
+        keywords: c.keywords.clone()
+        icon: plugin_icon(c.icon)
+        argument
+    }
+}
+
 /// The catalog items a plugin adds, its commands and then its groups' items.
 pub fn plugin_items(manifest: bloodtype.plugins.Manifest, adds: bloodtype.plugins.Contributions) -> Vec<bloodtype.catalog.Item> {
     let out: Vec<bloodtype.catalog.Item> = []
     for c in adds.commands {
         if c.hidden { continue }
-        // The first text argument can be typed after a keyword ("weather oslo").
-        let argument: Option<str> = .None
-        for a in c.arguments { if argument is .None && a.kind == "text" { argument = .Some(a.placeholder.clone()) } }
-        out.push(bloodtype.catalog.Item {
-            key: "plugin:${c.id}"
-            title: c.title.clone()
-            kind: .PluginCommand
-            subtitle: .Some(c.subtitle.clone() ?? manifest.name.clone())
-            keywords: c.keywords.clone()
-            icon: plugin_icon(c.icon)
-            argument
-        })
+        out.push(command_item(manifest, c, "plugin:${c.id}"))
     }
     for g in adds.groups {
+        for c in g.commands { out.push(command_item(manifest, c, "item:${manifest.id}/${g.id}/${c.id}")) }
         for it in g.items {
             out.push(bloodtype.catalog.Item {
                 key: "item:${manifest.id}/${g.id}/${it.id}"

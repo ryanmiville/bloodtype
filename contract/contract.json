@@ -575,6 +575,12 @@
           "optional": true
         },
         {
+          "name": "arguments",
+          "type": "ArgumentSpec[]",
+          "doc": "Publish this item as a command with up to three inline fields. Its item ID stays the same. The first text field also accepts text after a keyword or alias. Use this or `argument`, never both.",
+          "optional": true
+        },
+        {
           "name": "argument",
           "type": "string",
           "doc": "The row takes typed text, and this names it (`Query`). Typing one of its keywords (or its alias), a space and the text offers the row first, and picking it passes the text to `run`.",
@@ -600,8 +606,8 @@
         },
         {
           "name": "run",
-          "type": "(itemId: string, argument?: string) => void | Nav | Promise<void | Nav>",
-          "doc": "Runs when one of the rows is picked, with the typed text when the row takes an `argument` (`undefined` when it was picked without one).",
+          "type": "(itemId: string, argument?: string, values?: Record<string, string>) => void | Nav | Promise<void | Nav>",
+          "doc": "Rows with `argument` receive typed text as the second parameter. Rows with `arguments` receive `undefined` there and the named values as the third parameter.",
           "optional": false
         }
       ]

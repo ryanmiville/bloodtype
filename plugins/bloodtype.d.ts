@@ -206,6 +206,8 @@ interface ItemSpec {
     keywords?: string[];
     /** The row's icon. */
     icon?: Image;
+    /** Publish this item as a command with up to three inline fields. Its item ID stays the same. The first text field also accepts text after a keyword or alias. Use this or `argument`, never both. */
+    arguments?: ArgumentSpec[];
     /** The row takes typed text, and this names it (`Query`). Typing one of its keywords (or its alias), a space and the text offers the row first, and picking it passes the text to `run`. */
     argument?: string;
 }
@@ -216,8 +218,8 @@ interface ItemsSpec {
     id: string;
     /** The rows. No JavaScript runs while the user types: the host ranks these. */
     items: ItemSpec[];
-    /** Runs when one of the rows is picked, with the typed text when the row takes an `argument` (`undefined` when it was picked without one). */
-    run: (itemId: string, argument?: string) => void | Nav | Promise<void | Nav>;
+    /** Rows with `argument` receive typed text as the second parameter. Rows with `arguments` receive `undefined` there and the named values as the third parameter. */
+    run: (itemId: string, argument?: string, values?: Record<string, string>) => void | Nav | Promise<void | Nav>;
 }
 
 /** One set of calculator names and phrases (docs/calculator.md). Pure data: no JavaScript runs while the user types. Adding a set with an id this plugin already used replaces the whole set (how a rate table refreshes). A set that doesn't load (a name another set defines, a body that doesn't parse) is rejected whole and logged; the last good copy stays. */

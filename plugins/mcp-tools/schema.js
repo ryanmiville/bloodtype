@@ -140,10 +140,30 @@ function read(input, values) {
     return { args, errors };
 }
 
-/** The one argument text typed in root search can fill: the only one needed, and text. @param {Schema} input */
-function typed(input) {
+/**
+ * Native command fields cover up to three required scalars. Leave optional values to the
+ * server. The unpinned tool still has the full form for optional and structured input.
+ * @param {Schema} input @returns {ArgumentSpec[] | undefined}
+ */
+function commandArguments(input) {
     const needs = parameters(input).filter((p) => p.required);
-    return needs.length === 1 && needs[0].kind === "text" ? needs[0] : undefined;
+    if (!needs.length || needs.length > 3 || needs.length !== input.required.length) return undefined;
+    /** @type {ArgumentSpec[]} */
+    const fields = [];
+    for (const p of needs) {
+        if (!p.name.trim() || p.schema.writeOnly || p.schema.format === "password") return undefined;
+        const field = { name: p.name, placeholder: p.title, required: true };
+        if (p.kind === "text" || p.kind === "number") fields.push(field);
+        else if (p.kind === "choice" || p.kind === "switch") {
+            const options = p.kind === "switch" ? (p.schema.default ? ["Yes", "No"] : ["No", "Yes"])
+                : p.schema.enum.filter((/** @type {any} */ x) => x !== null).map(shown);
+            if (options.some((/** @type {string} */ x) => !x.trim()) || new Set(options).size !== options.length) return undefined;
+            const first = options.indexOf(shown(p.schema.default));
+            if (first > 0) options.unshift(...options.splice(first, 1));
+            fields.push({ ...field, type: "dropdown", data: options.map((/** @type {string} */ value) => ({ title: value, value })) });
+        } else return undefined;
+    }
+    return fields;
 }
 
 /** The arguments in a line: "Title: Fix login, Priority: high". @param {Record<string, any>} args */
@@ -151,4 +171,4 @@ function summary(args) {
     return Object.entries(args).map(([k, v]) => `${words(k)}: ${shown(v)}`).join(", ");
 }
 
-module.exports = { parameters, fields, read, typed, summary, words, shown };
+module.exports = { parameters, fields, read, commandArguments, summary, words, shown };

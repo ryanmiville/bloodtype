@@ -172,3 +172,9 @@ priv fn stain(mut pixels: Vec<u8>, rgba: u32) {
         at += 4
     }
 }
+
+/// Checks the container and pixel limit without decoding a full screenshot on the watcher.
+pub fn png_size(bytes: [u8]) -> Option<(u32, u32)> {
+    let .Some(header) = image.probe(bytes, image.Caps.default()) else { return .None }
+    if header.format is .Png { .Some((header.w, header.h)) } else { .None }
+}

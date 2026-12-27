@@ -3,5 +3,5 @@ id = "clipboard-history"
 name = "Clipboard History"
 version = "0.1.0"
 contract = "0.4"
-description = "Keeps the text you copy (never password managers' copies) to search, pin and paste again."
-permissions = ["clipboard.read", "clipboard.write"]
+description = "Search, preview, pin and paste copied text, images and file references. Concealed and transient copies are skipped."
+permissions = ["clipboard.read", "clipboard.write", "files.search"]

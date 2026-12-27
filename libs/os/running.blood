@@ -142,12 +142,31 @@ fn pause(ms: u64) needs { std.sys.Clock } { std.sys.Clock.sleep(std.time.millis(
 /// Puts `text` on the clipboard and pastes it into the app `pid`, or into the one in front. `back`
 /// characters from its end is where the caret goes. Close the launcher first.
 pub fn paste_into(session: bloodtype.platform.Session, pid: Option<i64>, text: str, back: u64) needs { Desktop, Clipboard, std.sys.Clock } fails { Refused } {
+    Transfer.Text(text.clone()).paste(session, pid, back)?
+}
+
+/// What to restore before the paste chord. An image contains pixels, files are references.
+pub enum Transfer {
+    Text { text: str }
+    Image { png: str }
+    Files { paths: Vec<str> }
+}
+
+pub fn Transfer.write(item: Transfer, session: bloodtype.platform.Session) needs { Clipboard } fails { Refused } {
+    match item {
+        .Text(text) => Clipboard.write_text(session, text)?
+        .Image(png) => Clipboard.write_image(session, png)?
+        .Files(paths) => Clipboard.write_files(session, paths)?
+    }
+}
+
+pub fn Transfer.paste(item: Transfer, session: bloodtype.platform.Session, pid: Option<i64>, back: u64 = 0) needs { Desktop, Clipboard, std.sys.Clock } fails { Refused } {
     if pid is .Some(app) {
         // An app that won't come forward may still be the one in front.
         let _ = try { Desktop.activate(session, app)?; true } catch { Refused { .. } => false }
         pause(SETTLE_MS)
     }
-    Clipboard.write_text(session, text)?
+    item.write(session)?
     Desktop.press_paste(session)?
     caret_back(session, back)?
 }

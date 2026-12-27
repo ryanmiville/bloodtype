@@ -54,12 +54,15 @@ Package {
             "setVideoSettings:", "sharedApplication", "sharedWorkspace", "source", "startDate", "startRunning", "status"
             "stopRunning", "stringForType:", "terminate", "timeIntervalSince1970", "title"
             "trashItemAtURL:resultingItemURL:error:", "types", "uniqueID", "unregisterAndReturnError:", "userInfo"
+            "NSPasteboardItem", "NSAttributedString", "initWithRTF:documentAttributes:"
+            "VNImageRequestHandler", "VNRecognizeTextRequest", "alloc", "initWithURL:options:", "performRequests:error:"
+            "results", "topCandidates:", "string", "setRecognitionLevel:"
             "visibleFrame", "writeObjects:", "writeToFile:atomically:"
             "SecKeychain*", "UNMutableNotificationContent", "UNNotificationRequest", "UNUserNotificationCenter"
             "addNotificationRequest:withCompletionHandler:", "currentNotificationCenter"
             "requestAuthorizationWithOptions:completionHandler:", "requestWithIdentifier:content:trigger:"
             "setBody:", "setTitle:"
         ]
-        macos: Link { frameworks: ["AppKit", "Carbon", "ApplicationServices", "ServiceManagement", "IOKit", "Network", "EventKit", "AVFoundation", "CoreMedia", "CoreVideo", "Security", "UserNotifications"] }
+        macos: Link { frameworks: ["AppKit", "Carbon", "ApplicationServices", "ServiceManagement", "IOKit", "Network", "EventKit", "AVFoundation", "CoreMedia", "CoreVideo", "Security", "UserNotifications", "Vision"] }
     } }
 }

@@ -49,7 +49,7 @@ fn run_app(start: Start, paths: bloodtype.platform.Paths, host: std.sync.Atomic<
     let feeds = std.sync.Channel.new<CameraStart>(16)
     let link = CameraLink.new()
     let wires = Wires { camera: feeds.sink(), link: move link }
-    let clips = std.sync.Channel.new<bool>(16)
+    let clips = std.sync.Channel.new<ClipOrder>(16)
     let folders = std.sync.Channel.new<Vec<str>>(16)
     let ears = std.sync.Channel.new<Ear>(16)
     let orders = Orders { clips: clips.sink(), folders: folders.sink(), ears: ears.sink() }
@@ -78,7 +78,7 @@ fn run_app(start: Start, paths: bloodtype.platform.Paths, host: std.sync.Atomic<
         let hyper = fork { if live { run_hyper(hypers, tell) } }
         // The watchers, waiting until something needs them; a listener for each kind of news the OS
         // tells: the computer's, power's, the network's, the calendar's and the keyboard's.
-        let copies = fork { watch_clips(clips, tell, session) }
+        let copies = fork { watch_clips(clips, tell, session, paths.data) }
         let files = fork { watch_folders(folders, tell) }
         let ear1 = fork { listen(ears, tell) }
         let ear2 = fork { listen(ears, tell) }
@@ -445,6 +445,7 @@ fn still(start: Start, host: std.sync.Atomic<u64>) -> u8
 pub fn main() -> u8 {
     provide { std.sys.Host, walk.DarwinBulkSys, std.tasks.Tasks = std.tasks.PoolTasks, ui.WindowHost, Wake, Looks, bloodtype.os.Native } {
         let args = std.os.args()
+        if args.len() == 1 && args[0] == "--recognize-clipboard-image" { return recognize_clipboard_image() }
         if bloodtype.control.is_command(args) { return bloodtype.control.run(args, VERSION, bloodtype.platform.Paths.resolve().data) }
         let resources = own_resources()
         if args.is_empty() && hand_off(bloodtype.platform.Paths.resolve().data) { return 0 }

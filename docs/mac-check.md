@@ -48,6 +48,9 @@ First of all, that it links: the build names several frameworks and one undocume
 - `/tmp/probe watch-clip 30`: text, Finder files and a screenshot (⌃⇧⌘4) each show once; a password
   copied from a password manager doesn't.
 - `copy-image FILE.png`, `save-image OUT.png`, `copy-files A B` then paste in Finder.
+- Copy a screenshot and a Finder selection, restart, then use Clipboard History (⇧⌘V)
+  to paste the image into Notes and the files into a different Finder folder. Move one
+  source file and check that Paste reports the missing file and Copy Paths still works.
 - `Login`: only from the app bundle (`login on` from the probe says `NeedsApp`). On, off, and turned off
   in System Settings → Login Items.
 

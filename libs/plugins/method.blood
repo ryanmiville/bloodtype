@@ -32,7 +32,11 @@ pub enum Method {
     OpenWith
     ClipboardWriteText
     ClipboardReadText
+    ClipboardWriteItem
+    ClipboardRemoveImages
+    ClipboardImageText
     PasteText
+    PasteItem
     HttpFetch
     OAuthSignIn
     OAuthSignOut
@@ -65,7 +69,7 @@ pub enum Method {
     BloodTypeRun
 }
 
-pub const METHODS: [Method; 57] = [
+pub const METHODS: [Method; 61] = [
     .LogInfo
     .LogWarn
     .EnvironmentGet
@@ -92,7 +96,11 @@ pub const METHODS: [Method; 57] = [
     .OpenWith
     .ClipboardWriteText
     .ClipboardReadText
+    .ClipboardWriteItem
+    .ClipboardRemoveImages
+    .ClipboardImageText
     .PasteText
+    .PasteItem
     .HttpFetch
     .OAuthSignIn
     .OAuthSignOut
@@ -153,7 +161,11 @@ pub fn Method.service(m: Method) -> str {
         .OpenWith => "Open"
         .ClipboardWriteText => "Clipboard"
         .ClipboardReadText => "Clipboard"
+        .ClipboardWriteItem => "Clipboard"
+        .ClipboardRemoveImages => "Clipboard"
+        .ClipboardImageText => "Clipboard"
         .PasteText => "Paste"
+        .PasteItem => "Paste"
         .HttpFetch => "Http"
         .OAuthSignIn => "OAuth"
         .OAuthSignOut => "OAuth"
@@ -215,7 +227,11 @@ pub fn Method.name(m: Method) -> str {
         .OpenWith => "With"
         .ClipboardWriteText => "WriteText"
         .ClipboardReadText => "ReadText"
+        .ClipboardWriteItem => "WriteItem"
+        .ClipboardRemoveImages => "RemoveImages"
+        .ClipboardImageText => "ImageText"
         .PasteText => "Text"
+        .PasteItem => "Item"
         .HttpFetch => "Fetch"
         .OAuthSignIn => "SignIn"
         .OAuthSignOut => "SignOut"
@@ -278,7 +294,11 @@ pub fn Method.need(m: Method) -> Option<str> {
         .OpenWith => .None
         .ClipboardWriteText => .Some("clipboard.write")
         .ClipboardReadText => .Some("clipboard.read")
+        .ClipboardWriteItem => .Some("clipboard.write")
+        .ClipboardRemoveImages => .Some("clipboard.read")
+        .ClipboardImageText => .Some("clipboard.read")
         .PasteText => .Some("clipboard.write")
+        .PasteItem => .Some("clipboard.write")
         .HttpFetch => .Some("net:<host>")
         .OAuthSignIn => .Some("oauth")
         .OAuthSignOut => .Some("oauth")
@@ -319,7 +339,7 @@ pub struct Permission { pub doc: str, pub asks: bool }
 pub fn permission(name: str) -> Option<Permission> {
     let kind: str = try { "${name.split_once(":")?.before}:" } catch { std.NotFound { .. } => name.clone() }
     match kind {
-        "clipboard.write" => .Some(Permission { doc: "Copy text and paste it into the previous app.", asks: false })
+        "clipboard.write" => .Some(Permission { doc: "Copy text, saved images and file references and paste them into the previous app.", asks: false })
         "notifications" => .Some(Permission { doc: "Show system notifications.", asks: false })
         "clipboard.read" => .Some(Permission { doc: "Read the clipboard and see every new copy (password managers' entries excluded).", asks: true })
         "selection" => .Some(Permission { doc: "Read what is selected in the app you came from: text, or files in Finder.", asks: true })

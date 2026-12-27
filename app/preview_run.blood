@@ -100,6 +100,7 @@ priv const SAMPLE_FORM: str = """
 fn outward(m: bloodtype.plugins.Method, call: bloodtype.plugins.Call) -> bool {
     match m {
         .NotifyShow | .BannerShow | .CalendarRequestAccess | .OpenUrl | .OpenPath | .OpenWith | .ClipboardWriteText | .PasteText => true
+        .ClipboardWriteItem | .PasteItem | .ClipboardRemoveImages => true
         .OAuthSignIn | .OAuthSignOut | .SecretsSet | .SecretsDelete | .AccessibilityRequest => true
         .WindowsFocus | .WindowsMove | .WindowsSetFullscreen | .MenusPress | .AppsQuit | .FilesReveal | .FilesTrash | .SystemRun => true
         .BloodTypeRun => if bloodtype.control.def_of(text_arg(call, 0)) is .Some(d) { !(d.plugin is .Read) } else { true }

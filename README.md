@@ -17,6 +17,14 @@ In **Search MCP Tools**, pick a tool and press **⇧⌘P** to pin it as a comman
 
 Up to three required text, number or choice fields fit inline. For structured inputs or more fields, the command opens a form. To supply optional values, open the original tool in **Search MCP Tools**. **Pin with These Values** on a result keeps those values for next time.
 
+## Clipboard History
+
+Press **⇧⌘V** to search text, images and Finder selections. **⌘P** filters by type, including links, email addresses and colors. **Return** pastes the selection, **⌘C** copies it and **⌘Y** opens Quick Look for images and files.
+
+Screenshots and copied pictures are saved locally as PNGs up to 32 MiB each. Unpinned images share 256 MiB. On a Mac, **⇧⌘T** copies text from a saved image. Turn on **Search text in images** in the plugin’s preferences to index words from newly copied pictures on this Mac.
+
+Copying files or folders in Finder keeps the first 32 paths together, including any image files. If a file moves, **Copy Path** still gives you its old location. Deleting the entry leaves the originals alone.
+
 ## Install on a Mac
 
 You need Apple Silicon and macOS 26 or later. With [Homebrew](https://brew.sh):

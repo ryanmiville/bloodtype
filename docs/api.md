@@ -43,7 +43,7 @@ List them in `plugin.toml` as `permissions = ["clipboard.read", "net:api.github.
 
 | Permission | Grants | Asks the user |
 |---|---|---|
-| `clipboard.write` | Copy text and paste it into the previous app. | no |
+| `clipboard.write` | Copy text, saved images and file references and paste them into the previous app. | no |
 | `notifications` | Show system notifications. | no |
 | `clipboard.read` | Read the clipboard and see every new copy (password managers' entries excluded). | yes |
 | `selection` | Read what is selected in the app you came from: text, or files in Finder. | yes |
@@ -177,6 +177,9 @@ The system clipboard.
 |---|---|---|---|
 | `Clipboard.WriteText(text: string)` | `Promise<void>` | `clipboard.write` | Copies text. |
 | `Clipboard.ReadText()` | `Promise<string>` | `clipboard.read` | The clipboard's text. |
+| `Clipboard.WriteItem(item: ClipboardItem)` | `Promise<void>` | `clipboard.write` | Copies an image or files. |
+| `Clipboard.RemoveImages(names: string[])` | `Promise<void>` | `clipboard.read` | Schedules deletion of saved PNGs by name from this plugin's clipboard folder. |
+| `Clipboard.ImageText(name: string)` | `Promise<string>` | `clipboard.read` | Recognizes text locally in a saved clipboard image on macOS. Returns an empty string when no text is found. |
 
 ### Paste
 
@@ -185,6 +188,7 @@ Types into the app the user came from.
 | Method | Returns | Permission | Description |
 |---|---|---|---|
 | `Paste.Text(text: string, options?: PasteOptions)` | `Promise<void>` | `clipboard.write` | Hides the launcher and pastes `text` into the previous app (the clipboard keeps it); `options.cursor` then moves the caret back into it. |
+| `Paste.Item(item: ClipboardItem)` | `Promise<void>` | `clipboard.write` | Hides the launcher and pastes an image or files into the previous app. |
 
 ### Http
 
@@ -914,6 +918,22 @@ JavaScript the host runs when one of its triggers fires (`on`). The host owns ev
 | `on` | `TaskTrigger \| TaskTrigger[]` | When it runs: one trigger or several. Every task can also be run by hand (Settings, `bloodtype tasks run`), with `{ on: "manual" }`. |
 | `run` | `(event: TaskEvent) => void \| TaskResult \| Promise<void \| TaskResult>` | The work. `event` says which trigger fired. Return `{ next }` to also run at that time. |
 
+### ClipboardImage
+
+A PNG saved by a clipboard task in the plugin's own supportPath/clipboard folder. Keep the name, not the bytes, in Store. Release unwanted images with Clipboard.RemoveImages.
+
+```ts
+type ClipboardImage = { name: string; hash: string; width: number; height: number; bytes: number };
+```
+
+### ClipboardItem
+
+A saved clipboard image by name, or a group of absolute file paths (also needs files.search).
+
+```ts
+type ClipboardItem = { image: string } | { files: string[] };
+```
+
 ### TaskTrigger
 
 When a background task runs. Watchers run only while a task needs them; nothing polls but the clipboard (macOS has no change event).
@@ -921,7 +941,7 @@ When a background task runs. Watchers run only while a task needs them; nothing 
 - `"start"`: once each time the plugin loads.
 - `{ every }`: every interval (at least 10 seconds), counted from the last run, also across restarts. A number is seconds; a string has a unit: `"30s"`, `"10m"`, `"2h"`, `"1d"`.
 - `{ at, days? }`: at local times of day (`"09:00"`, or a list), on `days` (`"daily"`, the default, `"weekdays"`, `"weekends"`, or a list of `"mon"`…`"sun"`).
-- `"clipboard"`: each new copy, with its text (needs `clipboard.read`); password managers' entries never arrive.
+- `"clipboard"`: each new text copy. Use `{ clipboard: "all" }` to also receive saved images and groups of files. Both need `clipboard.read` and skip concealed and transient copies.
 - `"calendar"`: the user's calendars or events changed, or the computer woke (needs `calendar`).
 - `{ files, glob? }`: files changed in a folder (`~` for home; needs `files.watch:<folder>` naming it or a folder above it), optionally only names matching `glob` (`*.pdf`).
 - `{ app, bundle? }`: an app `"launched"`, `"quit"` or was `"activated"` (came to the front), optionally only the app with that bundle id (needs `apps.watch`).
@@ -933,7 +953,7 @@ When a background task runs. Watchers run only while a task needs them; nothing 
 Missed times (`every`, `at`, `next` while asleep or quit) run once on wake or start, with `late: true`, never as a burst.
 
 ```ts
-type TaskTrigger = "start" | "clipboard" | "calendar" | "wake" | "sleep" | "lock" | "unlock" | "power" | "network" | { every: number | string } | { at: string | string[]; days?: "daily" | "weekdays" | "weekends" | string[] } | { files: string; glob?: string } | { app: "launched" | "quit" | "activated"; bundle?: string } | { battery: { below: number } } | { mcp: string; event: string; args?: Record<string, unknown> };
+type TaskTrigger = "start" | "clipboard" | { clipboard: "all" } | "calendar" | "wake" | "sleep" | "lock" | "unlock" | "power" | "network" | { every: number | string } | { at: string | string[]; days?: "daily" | "weekdays" | "weekends" | string[] } | { files: string; glob?: string } | { app: "launched" | "quit" | "activated"; bundle?: string } | { battery: { below: number } } | { mcp: string; event: string; args?: Record<string, unknown> };
 ```
 
 ### TaskEvent
@@ -946,6 +966,8 @@ What fired a background task's run.
 | `late?` | `boolean` | `every`, `at` and `next`: the time passed while the computer slept or Blood Type was quit, so the run is late. |
 | `scheduled?` | `number` | `every`, `at` and `next`: when the run was due (ms since the epoch). |
 | `text?` | `string` | `clipboard`: the copied text. |
+| `image?` | `ClipboardImage` | Clipboard image captured for `{ clipboard: "all" }`. |
+| `files?` | `string[]` | Paths copied together for `{ clipboard: "all" }`. |
 | `paths?` | `string[]` | `files`: the files that changed (those still waiting while a run went on are gathered into the next run). |
 | `kind?` | `"launched" \| "quit" \| "activated"` | `app`: what happened. |
 | `bundleId?` | `string` | `app`: the app's bundle id. |

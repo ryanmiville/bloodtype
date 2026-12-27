@@ -15,6 +15,22 @@ function title(text) {
     return t.length > 120 ? `${t.slice(0, 119)}…` : t;
 }
 
+/** The same exclusive filters as Tinycast and Raycast. @param {string} text */
+function category(text) {
+    const t = text.trim();
+    if (/^https?:\/\/\S+$/.test(t)) return "Links";
+    if (/^\S+@\S+\.\S+$/.test(t)) return "Emails";
+    if (/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(t) || /^(rgba?|hsla?|oklch)\([^)]+\)$/i.test(t)) return "Colors";
+    return "Text";
+}
+
+/** @param {number} bytes */
+function size(bytes) {
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + " KB";
+    return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+}
+
 /** A glyph for what the text looks like; a hex colour shows itself as a swatch.
  * @param {string} text @returns {Image} */
 function icon(text) {
@@ -25,7 +41,7 @@ function icon(text) {
         const h = hex[1].length === 3 ? [...hex[1]].map((c) => c + c).join("") : hex[1];
         return { color: `#${h}`, mask: "roundedRectangle" };
     }
-    if (/^rgba?\(/i.test(t)) return "🎨";
+    if (category(t) === "Colors") return "🎨";
     if (/^\S+@\S+\.\S+$/.test(t)) return "✉️";
     if (/^[-+]?\d[\d,. ]*$/.test(t)) return "🔢";
     if (t.includes("\n") && /[{};=<>]/.test(t)) return "📝";
@@ -59,15 +75,15 @@ function detail(text) {
  * @param {string} text @param {number} at @param {number} now @param {boolean} pinned @returns {MetadataItem[]} */
 function facts(text, at, now, pinned) {
     const when = ago(at, now);
-    const lines = text.split("\n").length;
+    const lines = text ? text.split("\n").length : 0;
     /** @type {MetadataItem[]} */
     const out = [
         { title: "Copied", text: when === "now" ? "Just now" : /^\d+[mhd]$/.test(when) ? `${when} ago` : when },
-        { title: "Characters", text: text.length.toLocaleString() },
     ];
+    if (text) out.push({ title: "Characters", text: text.length.toLocaleString() });
     if (lines > 1) out.push({ title: "Lines", text: String(lines) });
     if (pinned) out.push({ title: "Pinned", text: "Yes", icon: "📌" });
     return out;
 }
 
-module.exports = { newId, title, icon, words, ago, detail, facts };
+module.exports = { category, size, newId, title, icon, words, ago, detail, facts };

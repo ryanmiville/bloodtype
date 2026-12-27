@@ -45,8 +45,8 @@ test "five failures in a row switch a task off until the user turns it on" {
 test "every copy waits its turn, and of anything else only the latest" {
     let clock = LocalTime {}
     let t = ticker("clipboard", 0.0)
-    let _ = t.step(.Fired(.Clipboard("a")), 0, clock)
-    for text in ["b", "c"] { let _ = t.step(.Fired(.Clipboard(text.clone())), 1, clock) }
+    let _ = t.step(.Fired(.Clipboard(.Text("a"))), 0, clock)
+    for text in ["b", "c"] { let _ = t.step(.Fired(.Clipboard(.Text(text.clone()))), 1, clock) }
     for _ in 0..3 { let _ = t.step(.Fired(.Calendar), 1, clock) }
     let order: Vec<str> = []
     for run in 1..5 { order.push(runs(t.step(.Settled { run, result: .Ok(.Clear) }, 2, clock))) }

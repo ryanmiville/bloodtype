@@ -249,6 +249,10 @@ const $bloodtype = (function () {
       return { kind: t };
     }
     if (t === null || typeof t !== "object") throw new Error("a trigger is a name (`\"clipboard\"`) or an object (`{ every: \"10m\" }`)");
+    if (t.clipboard === "all") {
+      declares("clipboard.read", "on each copy");
+      return { kind: "clipboard", media: true };
+    }
     if ("every" in t) {
       const s = typeof t.every === "string" ? seconds(t.every) : t.every;
       if (typeof s !== "number") throw new Error("`every` must be seconds or a duration such as \"10m\"");

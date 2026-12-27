@@ -618,12 +618,18 @@ interface BackgroundTaskSpec {
     run: (event: TaskEvent) => void | TaskResult | Promise<void | TaskResult>;
 }
 
+/** A PNG saved by a clipboard task in the plugin's own supportPath/clipboard folder. Keep the name, not the bytes, in Store. Release unwanted images with Clipboard.RemoveImages. */
+type ClipboardImage = { name: string; hash: string; width: number; height: number; bytes: number };
+
+/** A saved clipboard image by name, or a group of absolute file paths (also needs files.search). */
+type ClipboardItem = { image: string } | { files: string[] };
+
 /** When a background task runs. Watchers run only while a task needs them; nothing polls but the clipboard (macOS has no change event).
 
 - `"start"`: once each time the plugin loads.
 - `{ every }`: every interval (at least 10 seconds), counted from the last run, also across restarts. A number is seconds; a string has a unit: `"30s"`, `"10m"`, `"2h"`, `"1d"`.
 - `{ at, days? }`: at local times of day (`"09:00"`, or a list), on `days` (`"daily"`, the default, `"weekdays"`, `"weekends"`, or a list of `"mon"`…`"sun"`).
-- `"clipboard"`: each new copy, with its text (needs `clipboard.read`); password managers' entries never arrive.
+- `"clipboard"`: each new text copy. Use `{ clipboard: "all" }` to also receive saved images and groups of files. Both need `clipboard.read` and skip concealed and transient copies.
 - `"calendar"`: the user's calendars or events changed, or the computer woke (needs `calendar`).
 - `{ files, glob? }`: files changed in a folder (`~` for home; needs `files.watch:<folder>` naming it or a folder above it), optionally only names matching `glob` (`*.pdf`).
 - `{ app, bundle? }`: an app `"launched"`, `"quit"` or was `"activated"` (came to the front), optionally only the app with that bundle id (needs `apps.watch`).
@@ -633,7 +639,7 @@ interface BackgroundTaskSpec {
 - `{ mcp, event, args? }`: an MCP server set up in OpenCode reported `event`, optionally only those `args` picks (needs `mcp.events`). `MCP.Events(server)` lists what a server reports; few do yet. OpenCode follows the event with no model, so it costs nothing, and events from while Blood Type was quit arrive when it starts. `"start"` beside it is the place to catch up on what is older.
 
 Missed times (`every`, `at`, `next` while asleep or quit) run once on wake or start, with `late: true`, never as a burst. */
-type TaskTrigger = "start" | "clipboard" | "calendar" | "wake" | "sleep" | "lock" | "unlock" | "power" | "network" | { every: number | string } | { at: string | string[]; days?: "daily" | "weekdays" | "weekends" | string[] } | { files: string; glob?: string } | { app: "launched" | "quit" | "activated"; bundle?: string } | { battery: { below: number } } | { mcp: string; event: string; args?: Record<string, unknown> };
+type TaskTrigger = "start" | "clipboard" | { clipboard: "all" } | "calendar" | "wake" | "sleep" | "lock" | "unlock" | "power" | "network" | { every: number | string } | { at: string | string[]; days?: "daily" | "weekdays" | "weekends" | string[] } | { files: string; glob?: string } | { app: "launched" | "quit" | "activated"; bundle?: string } | { battery: { below: number } } | { mcp: string; event: string; args?: Record<string, unknown> };
 
 /** What fired a background task's run. */
 interface TaskEvent {
@@ -645,6 +651,10 @@ interface TaskEvent {
     scheduled?: number;
     /** `clipboard`: the copied text. */
     text?: string;
+    /** Clipboard image captured for `{ clipboard: "all" }`. */
+    image?: ClipboardImage;
+    /** Paths copied together for `{ clipboard: "all" }`. */
+    files?: string[];
     /** `files`: the files that changed (those still waiting while a run went on are gathered into the next run). */
     paths?: string[];
     /** `app`: what happened. */
@@ -1122,12 +1132,20 @@ interface ClipboardService {
     WriteText(text: string): Promise<void>;
     /** The clipboard's text. Needs `clipboard.read` in `permissions`. */
     ReadText(): Promise<string>;
+    /** Copies an image or files. Needs `clipboard.write` in `permissions`. */
+    WriteItem(item: ClipboardItem): Promise<void>;
+    /** Schedules deletion of saved PNGs by name from this plugin's clipboard folder. Needs `clipboard.read` in `permissions`. */
+    RemoveImages(names: string[]): Promise<void>;
+    /** Recognizes text locally in a saved clipboard image on macOS. Returns an empty string when no text is found. Needs `clipboard.read` in `permissions`. */
+    ImageText(name: string): Promise<string>;
 }
 
 /** Types into the app the user came from. `ctx.GetService("Paste")`. */
 interface PasteService {
     /** Hides the launcher and pastes `text` into the previous app (the clipboard keeps it); `options.cursor` then moves the caret back into it. Needs `clipboard.write` in `permissions`. */
     Text(text: string, options?: PasteOptions): Promise<void>;
+    /** Hides the launcher and pastes an image or files into the previous app. Needs `clipboard.write` in `permissions`. */
+    Item(item: ClipboardItem): Promise<void>;
 }
 
 /** HTTP requests, only to hosts the manifest lists as `net:<host>`. `ctx.GetService("Http")`. */

@@ -1,0 +1,41 @@
+namespace bloodtype
+
+test "only opted-in, active clipboard tasks receive their own snapshots" {
+    let text = Task { plugin: "a", id: "text", triggers: [bloodtype.plugins.Trigger { kind: "clipboard" }], added: 0 }
+    let all = Task { plugin: "b", id: "history", triggers: [bloodtype.plugins.Trigger { kind: "clipboard", media: true }], added: 0 }
+    let shot = Copied.Image { plugin: "b", image: ClipImage { name: "42.png", hash: "7", width: 8, height: 4, bytes: 123 } }
+    assert(clip_order([text.clone(), all.clone(), all.clone()]) == .On(["b"]))
+    assert(receives_copy(text, .Text("plain")) && !receives_copy(text, shot))
+    assert(!receives_copy(text, .Files(["/a"])) && receives_copy(all, .Files(["/a"])))
+    assert(receives_copy(all, shot))
+    let event = Fire.Clipboard(shot.clone()).event()
+    assert(event.get("on")? == .Str("clipboard") && event.get("image")?.get("name")? == .Str("42.png"))
+    assert(event.get_view("text") is .None)
+    assert(Fire.Clipboard(.Files(["/a", "/b"])).event().get("files")? == list_of_text(["/a", "/b"]))
+    all.plugin = "other"
+    assert(!receives_copy(all, shot))
+    let _ = all.step(.Switch(false), 0, LocalTime {})
+    assert(clip_order([all.clone()]) is .Off && !receives_copy(all, .Files(["/a"])))
+}
+
+test "image names stay in the plugin folder and a missing file rejects the whole selection" {
+    provide { std.sys.MemFs } {
+        let dir = clip_folder("/data", "clips")
+        for bad in ["../a.png", "/b.png", ".png", "1.png/../2.png", "1", "2.jpg", "1.png.part"] {
+            assert((try clip_path(dir, bad)).is_err())
+        }
+        std.sys.Fs.make_dir_all(dir)?
+        std.sys.Fs.write("${dir}/123.png", [])?
+        let image = std.json.Value.parse("""
+            {"image":"123.png"}
+            """)?
+        assert(saved_item(image, dir)? is .Image(p) && p == "${dir}/123.png")
+        let files = std.json.Value.parse("""
+            {"files":["/one","/two"]}
+            """)?
+        std.sys.Fs.write("/one", [])?
+        assert((try saved_item(files, dir)).is_err())
+        std.sys.Fs.make_dir_all("/two")?
+        assert(saved_item(files, dir)? is .Files(paths) && paths == ["/one", "/two"])
+    }
+}

@@ -1657,9 +1657,19 @@
       ]
     },
     {
+      "name": "ClipboardImage",
+      "doc": "A PNG saved by a clipboard task in the plugin's own supportPath/clipboard folder. Keep the name, not the bytes, in Store. Release unwanted images with Clipboard.RemoveImages.",
+      "alias": "{ name: string; hash: string; width: number; height: number; bytes: number }"
+    },
+    {
+      "name": "ClipboardItem",
+      "doc": "A saved clipboard image by name, or a group of absolute file paths (also needs files.search).",
+      "alias": "{ image: string } | { files: string[] }"
+    },
+    {
       "name": "TaskTrigger",
-      "doc": "When a background task runs. Watchers run only while a task needs them; nothing polls but the clipboard (macOS has no change event).\n\n- `\"start\"`: once each time the plugin loads.\n- `{ every }`: every interval (at least 10 seconds), counted from the last run, also across restarts. A number is seconds; a string has a unit: `\"30s\"`, `\"10m\"`, `\"2h\"`, `\"1d\"`.\n- `{ at, days? }`: at local times of day (`\"09:00\"`, or a list), on `days` (`\"daily\"`, the default, `\"weekdays\"`, `\"weekends\"`, or a list of `\"mon\"`…`\"sun\"`).\n- `\"clipboard\"`: each new copy, with its text (needs `clipboard.read`); password managers' entries never arrive.\n- `\"calendar\"`: the user's calendars or events changed, or the computer woke (needs `calendar`).\n- `{ files, glob? }`: files changed in a folder (`~` for home; needs `files.watch:<folder>` naming it or a folder above it), optionally only names matching `glob` (`*.pdf`).\n- `{ app, bundle? }`: an app `\"launched\"`, `\"quit\"` or was `\"activated\"` (came to the front), optionally only the app with that bundle id (needs `apps.watch`).\n- `\"wake\"`, `\"sleep\"`, `\"lock\"`, `\"unlock\"`: the computer woke or is going to sleep; the screen locked or unlocked.\n- `\"power\"`: the computer was plugged in or unplugged. `{ battery: { below } }`: the battery dropped below that percentage.\n- `\"network\"`: the computer went online or offline, or changed networks.\n- `{ mcp, event, args? }`: an MCP server set up in OpenCode reported `event`, optionally only those `args` picks (needs `mcp.events`). `MCP.Events(server)` lists what a server reports; few do yet. OpenCode follows the event with no model, so it costs nothing, and events from while Blood Type was quit arrive when it starts. `\"start\"` beside it is the place to catch up on what is older.\n\nMissed times (`every`, `at`, `next` while asleep or quit) run once on wake or start, with `late: true`, never as a burst.",
-      "alias": "\"start\" | \"clipboard\" | \"calendar\" | \"wake\" | \"sleep\" | \"lock\" | \"unlock\" | \"power\" | \"network\" | { every: number | string } | { at: string | string[]; days?: \"daily\" | \"weekdays\" | \"weekends\" | string[] } | { files: string; glob?: string } | { app: \"launched\" | \"quit\" | \"activated\"; bundle?: string } | { battery: { below: number } } | { mcp: string; event: string; args?: Record<string, unknown> }"
+      "doc": "When a background task runs. Watchers run only while a task needs them; nothing polls but the clipboard (macOS has no change event).\n\n- `\"start\"`: once each time the plugin loads.\n- `{ every }`: every interval (at least 10 seconds), counted from the last run, also across restarts. A number is seconds; a string has a unit: `\"30s\"`, `\"10m\"`, `\"2h\"`, `\"1d\"`.\n- `{ at, days? }`: at local times of day (`\"09:00\"`, or a list), on `days` (`\"daily\"`, the default, `\"weekdays\"`, `\"weekends\"`, or a list of `\"mon\"`…`\"sun\"`).\n- `\"clipboard\"`: each new text copy. Use `{ clipboard: \"all\" }` to also receive saved images and groups of files. Both need `clipboard.read` and skip concealed and transient copies.\n- `\"calendar\"`: the user's calendars or events changed, or the computer woke (needs `calendar`).\n- `{ files, glob? }`: files changed in a folder (`~` for home; needs `files.watch:<folder>` naming it or a folder above it), optionally only names matching `glob` (`*.pdf`).\n- `{ app, bundle? }`: an app `\"launched\"`, `\"quit\"` or was `\"activated\"` (came to the front), optionally only the app with that bundle id (needs `apps.watch`).\n- `\"wake\"`, `\"sleep\"`, `\"lock\"`, `\"unlock\"`: the computer woke or is going to sleep; the screen locked or unlocked.\n- `\"power\"`: the computer was plugged in or unplugged. `{ battery: { below } }`: the battery dropped below that percentage.\n- `\"network\"`: the computer went online or offline, or changed networks.\n- `{ mcp, event, args? }`: an MCP server set up in OpenCode reported `event`, optionally only those `args` picks (needs `mcp.events`). `MCP.Events(server)` lists what a server reports; few do yet. OpenCode follows the event with no model, so it costs nothing, and events from while Blood Type was quit arrive when it starts. `\"start\"` beside it is the place to catch up on what is older.\n\nMissed times (`every`, `at`, `next` while asleep or quit) run once on wake or start, with `late: true`, never as a burst.",
+      "alias": "\"start\" | \"clipboard\" | { clipboard: \"all\" } | \"calendar\" | \"wake\" | \"sleep\" | \"lock\" | \"unlock\" | \"power\" | \"network\" | { every: number | string } | { at: string | string[]; days?: \"daily\" | \"weekdays\" | \"weekends\" | string[] } | { files: string; glob?: string } | { app: \"launched\" | \"quit\" | \"activated\"; bundle?: string } | { battery: { below: number } } | { mcp: string; event: string; args?: Record<string, unknown> }"
     },
     {
       "name": "TaskEvent",
@@ -1687,6 +1697,18 @@
           "name": "text",
           "type": "string",
           "doc": "`clipboard`: the copied text.",
+          "optional": true
+        },
+        {
+          "name": "image",
+          "type": "ClipboardImage",
+          "doc": "Clipboard image captured for `{ clipboard: \"all\" }`.",
+          "optional": true
+        },
+        {
+          "name": "files",
+          "type": "string[]",
+          "doc": "Paths copied together for `{ clipboard: \"all\" }`.",
           "optional": true
         },
         {
@@ -2889,6 +2911,27 @@
           "returns": "Promise<string>",
           "doc": "The clipboard's text.",
           "permission": "clipboard.read"
+        },
+        {
+          "name": "WriteItem",
+          "params": "item: ClipboardItem",
+          "returns": "Promise<void>",
+          "doc": "Copies an image or files.",
+          "permission": "clipboard.write"
+        },
+        {
+          "name": "RemoveImages",
+          "params": "names: string[]",
+          "returns": "Promise<void>",
+          "doc": "Schedules deletion of saved PNGs by name from this plugin's clipboard folder.",
+          "permission": "clipboard.read"
+        },
+        {
+          "name": "ImageText",
+          "params": "name: string",
+          "returns": "Promise<string>",
+          "doc": "Recognizes text locally in a saved clipboard image on macOS. Returns an empty string when no text is found.",
+          "permission": "clipboard.read"
         }
       ]
     },
@@ -2901,6 +2944,13 @@
           "params": "text: string, options?: PasteOptions",
           "returns": "Promise<void>",
           "doc": "Hides the launcher and pastes `text` into the previous app (the clipboard keeps it); `options.cursor` then moves the caret back into it.",
+          "permission": "clipboard.write"
+        },
+        {
+          "name": "Item",
+          "params": "item: ClipboardItem",
+          "returns": "Promise<void>",
+          "doc": "Hides the launcher and pastes an image or files into the previous app.",
           "permission": "clipboard.write"
         }
       ]
@@ -3244,7 +3294,7 @@
   "permissions": [
     {
       "name": "clipboard.write",
-      "doc": "Copy text and paste it into the previous app.",
+      "doc": "Copy text, saved images and file references and paste them into the previous app.",
       "prompt": false
     },
     {

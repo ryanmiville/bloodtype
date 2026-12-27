@@ -3,6 +3,19 @@ namespace bloodtype.os
 
 @target(os: "macos")
 pub shareable extern service ClipSys {
+    @objc_class("VNRecognizeTextRequest") fn recognize_class() -> Ref
+    @objc_class("VNImageRequestHandler") fn handler_class() -> Ref
+    @objc("alloc") fn alloc(class: Ref) -> Ref
+    @objc("new") fn new(class: Ref) -> Option<Ref>
+    @objc("initWithURL:options:") fn handler(obj: Ref, url: Ref, options: Ref) -> Option<Ref>
+    @objc("setRecognitionLevel:") fn level(request: Ref, level: i64)
+    @objc("performRequests:error:") fn perform(handler: Ref, requests: Ref, mut error: Option<Ref>) -> u8
+    @objc("results") fn results(request: Ref) -> Option<Ref>
+    @objc("topCandidates:") fn candidates(observation: Ref, count: u64) -> Option<Ref>
+    @objc("string") fn plain_string(candidate: Ref) -> Option<Ref>
+    @objc_class("NSAttributedString") fn attributed_class() -> Ref
+    @objc("initWithRTF:documentAttributes:") fn rtf(obj: Ref, data: Ref, attributes: Option<Ref>) -> Option<Ref>
+    @objc_class("NSPasteboardItem") fn item_class() -> Ref
     @objc_class("NSPasteboard") fn board_class() -> Ref
     @objc("generalPasteboard") fn general(class: Ref) -> Ref
     @objc("changeCount") fn change_count(board: Ref) -> i64
@@ -58,19 +71,31 @@ fn mac_clip_read() -> Clip needs { Cf, ClipSys, AppSys } {
     let pool = Cf.pool_push()
     defer Cf.pool_pop(pool)
     let b = board()
+    let version = ClipSys.change_count(b)
     let kinds: Vec<str> = []
     if ClipSys.types(b) is .Some(list) { for i in 0..Cf.count(list) { kinds.push(text_of(.Some(Cf.at(list, i))) ?? "") } }
     let has = "\n${std.text.join(kinds, "\n")}\n"
-    // Its text isn't even read.
-    if has.contains("\n${CONCEALED}\n") { return Clip { origin: .Concealed } }
+    // Like Tinycast, also respect Apple’s sensitive marker before reading any data.
+    if has.contains("\n${CONCEALED}\n") || has.contains("\ncom.apple.is-sensitive\n") { return Clip { origin: .Concealed } }
     let origin: ClipOrigin = if has.contains("\n${TRANSIENT}\n") { .Transient } else { .Normal }
     if has.contains("\n${FILE}\n") {
         let files = copied_files(b)
         if !files.is_empty() { return Clip { origin, files } }
     }
-    if text_of(ClipSys.string(b, ns(TEXT))) is .Some(text) { return Clip { origin, text: .Some(text.clone()) } }
-    if has.contains("\n${PNG}\n") || has.contains("\n${TIFF}\n") { return Clip { origin, image: .Some(ClipSys.change_count(b).to_u64()) } }
-    Clip { origin }
+    let text = text_of(ClipSys.string(b, ns(TEXT)))
+    if text is .Some(t) && !t.trim().is_empty() { return Clip { origin, text } }
+    if has.contains("\n${PNG}\n") || has.contains("\n${TIFF}\n") || has.contains("\npublic.jpeg\n") { return Clip { origin, image: .Some(version.to_u64()) } }
+    // Some sources supply only a URL or RTF. Keep their readable text, as Tinycast does.
+    if has.contains("\npublic.url\n") {
+        if text_of(ClipSys.string(b, ns("public.url"))) is .Some(url) { return Clip { origin, text: .Some(url.clone()) } }
+    }
+    if has.contains("\npublic.rtf\n") && ClipSys.data(b, ns("public.rtf")) is .Some(data) {
+        if ClipSys.rtf(ClipSys.alloc(ClipSys.attributed_class()), data, .None) is .Some(rich) {
+            defer Cf.release(rich)
+            return Clip { origin, text: text_of(ClipSys.plain_string(rich)) }
+        }
+    }
+    Clip { origin, text }
 }
 
 /// Finder's items hold URLs that name a file by number; `filePathURL` turns one into its path.
@@ -102,7 +127,15 @@ fn mac_clip_write_files(paths: [str]) needs { Cf, ClipSys } fails { Refused } {
     let pool = Cf.pool_push()
     defer Cf.pool_pop(pool)
     let list = ClipSys.array(ClipSys.array_class())
-    for p in paths { ClipSys.add(list, ClipSys.file_url(ClipSys.url_class(), ns(p))) }
+    // Like Tinycast, offer files to Finder and paths to plain text fields.
+    let invalid = Refused { why: "Couldn't prepare the files for pasting" }
+    for p in paths {
+        let .Some(item) = ClipSys.new(ClipSys.item_class()) else { fail invalid }
+        defer Cf.release(item)
+        if ClipSys.set_string(item, ns(file_url(p)), ns(FILE)) == 0 { fail invalid }
+        if ClipSys.set_string(item, ns(p), ns(TEXT)) == 0 { fail invalid }
+        ClipSys.add(list, item)
+    }
     let b = board()
     let _ = ClipSys.clear(b)
     if ClipSys.write_objects(b, list) == 0 { fail Refused { why: "The clipboard didn't take the files" } }
@@ -118,6 +151,12 @@ fn mac_clip_write_image(path: str) needs { Cf, ClipSys } fails { Refused } {
     if ClipSys.set_data(b, data, ns(PNG)) == 0 { fail Refused { why: "The clipboard didn't take the picture" } }
 }
 
+priv fn bitmap_data(b: Ref) -> Option<Ref> needs { Cf, ClipSys } {
+    if !(std.os.target() is .MacOs) { return .None }
+    if ClipSys.data(b, ns(TIFF)) is .Some(tiff) { return .Some(tiff) }
+    ClipSys.data(b, ns("public.jpeg"))
+}
+
 /// `NSBitmapImageFileTypePNG`.
 priv const AS_PNG: u64 = 4
 
@@ -129,8 +168,8 @@ fn mac_clip_save(path: str) needs { Cf, ClipSys } fails { Refused } {
     let png: Option<Ref> = match ClipSys.data(b, ns(PNG)) {
         .Some(data) => .Some(data)
         // Screenshots and many apps only copy TIFF.
-        .None => match ClipSys.data(b, ns(TIFF)) {
-            .Some(tiff) => match ClipSys.bitmap(ClipSys.bitmap_class(), tiff) {
+        .None => match bitmap_data(b) {
+            .Some(data) => match ClipSys.bitmap(ClipSys.bitmap_class(), data) {
                 .Some(rep) => ClipSys.encode(rep, AS_PNG, ClipSys.dictionary(ClipSys.dictionary_class()))
                 .None => .None
             }
@@ -139,4 +178,33 @@ fn mac_clip_save(path: str) needs { Cf, ClipSys } fails { Refused } {
     }
     let .Some(data) = png else { fail Refused { why: "There is no picture on the clipboard" } }
     if ClipSys.write_file(data, ns(path), 1) == 0 { fail Refused { why: "Can't save ${path}" } }
+}
+
+/// As in Tinycast, recognition stays on the Mac and works on the saved image,
+/// even when the pasteboard has moved on.
+fn mac_image_text(path: str) -> str needs { Cf, ClipSys } fails { Refused } {
+    if !(std.os.target() is .MacOs) { fail Refused { why: "Text recognition needs macOS" } }
+    let pool = Cf.pool_push()
+    defer Cf.pool_pop(pool)
+    let unavailable = Refused { why: "Couldn't read text from this image" }
+    let .Some(request) = ClipSys.new(ClipSys.recognize_class()) else { fail unavailable }
+    defer Cf.release(request)
+    ClipSys.level(request, 1) // VNRequestTextRecognitionLevelFast
+    let url = ClipSys.file_url(ClipSys.url_class(), ns(path))
+    let options = ClipSys.dictionary(ClipSys.dictionary_class())
+    let .Some(handler) = ClipSys.handler(ClipSys.alloc(ClipSys.handler_class()), url, options) else { fail unavailable }
+    defer Cf.release(handler)
+    let requests = ClipSys.array(ClipSys.array_class())
+    ClipSys.add(requests, request)
+    let error: Option<Ref> = .None
+    if ClipSys.perform(handler, requests, mut error) == 0 { fail unavailable }
+    let .Some(results) = ClipSys.results(request) else { return "" }
+    let lines: Vec<str> = []
+    for i in 0..Cf.count(results) {
+        let .Some(best) = ClipSys.candidates(Cf.at(results, i), 1) else { continue }
+        if Cf.count(best) > 0 {
+            if text_of(ClipSys.plain_string(Cf.at(best, 0))) is .Some(line) { lines.push(line.clone()) }
+        }
+    }
+    std.text.join(lines, "\n")
 }

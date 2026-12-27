@@ -5,7 +5,7 @@ namespace bloodtype
 
 /// What a watcher noticed.
 pub enum Heard {
-    Copied { text: str }
+    Copied { copy: Copied }
     Files { paths: Vec<str> }
     Calendar
     Change { change: bloodtype.os.Change }
@@ -44,7 +44,7 @@ pub enum Watcher {
 pub struct Watches {
     /// What needs watching may have changed.
     pub stale: bool = true
-    pub clips: bool = false
+    pub clips: ClipOrder = .Off
     pub folders: Vec<str> = []
     pub keywords: Vec<str> = []
     pub system: Watcher = .Off
@@ -60,7 +60,7 @@ pub struct Watches {
 }
 
 /// Where the watching workers take their orders.
-pub struct Orders { clips: std.sync.Sink<bool>, folders: std.sync.Sink<Vec<str>>, ears: std.sync.Sink<Ear> }
+pub struct Orders { clips: std.sync.Sink<ClipOrder>, folders: std.sync.Sink<Vec<str>>, ears: std.sync.Sink<Ear> }
 
 /// The triggers of the tasks that are on.
 priv fn wants(s: State, kinds: [str]) -> bool { s.host.tasks.list.any({ t => !t.is_off() && t.triggers.any({ g => kinds.any({ k => k == g.kind }) }) }) }
@@ -74,8 +74,8 @@ fn data_folder(s: State) -> str { "${s.store.dir}/plugins" }
 fn tend_watches(mut s: State, orders: Orders) needs { bloodtype.os.Changes, bloodtype.os.Calendars, bloodtype.os.KeyMonitor } {
     if !s.host.watch.stale { return }
     s.host.watch.stale = false
-    let clips = wants(s, ["clipboard"])
-    if clips != s.host.watch.clips { s.host.watch.clips = clips; let _ = orders.clips.send(clips) }
+    let clips = clip_order(s.host.tasks.list)
+    if clips != s.host.watch.clips { s.host.watch.clips = clips.clone(); let _ = orders.clips.send(clips) }
 
     let folders: Vec<str> = [own_folder(s), data_folder(s)]
     for t in s.host.tasks.list { if !t.is_off() { for g in t.triggers { if g.kind == "files" { let f = expand(s.home, g.folder); if !folders.contains(f) { folders.push(f) } } } } }
@@ -150,7 +150,7 @@ fn end_watches(mut s: State) needs { bloodtype.os.Changes, bloodtype.os.Calendar
 /// Each watcher in use and how it is, for Settings → Extensions: `.None` runs, or why it doesn't.
 pub fn watch_report(s: State) -> Vec<(str, Option<str>)> {
     let out: Vec<(str, Option<str>)> = []
-    if s.host.watch.clips { out.push(("Clipboard watcher", .None)) }
+    if s.host.watch.clips is .On(_) { out.push(("Clipboard watcher", .None)) }
     report_on(mut out, "Calendar changes", s.host.watch.calendar)
     report_on(mut out, "Wake, sleep, lock and app changes", s.host.watch.system)
     report_on(mut out, "Power changes", s.host.watch.power)
@@ -165,23 +165,6 @@ priv fn report_on(mut out: Vec<(str, Option<str>)>, name: str, w: Watcher) {
 }
 
 // On the workers.
-
-/// Hands on each new copy while told to, until the orders end.
-fn watch_clips(orders: std.sync.Channel<bool>, done: std.sync.Sink<Landed>, session: bloodtype.platform.Session) needs { bloodtype.os.Clipboard, bloodtype.control.Poke } {
-    loop {
-        // Off: nothing runs until it is wanted.
-        if !(try { orders.recv()? } catch { std.sync.ChannelClosed {} => return }) { continue }
-        let watch = bloodtype.os.ClipWatch.new()
-        let on = true
-        while on {
-            if bloodtype.os.next_clip(session, mut watch) is .Some(clip) {
-                if clip.readable() is .Some(text) { let _ = done.send(.Host(.Heard(.Copied(text)))); bloodtype.control.Poke.poke() }
-            }
-            match orders.try_recv() { .Ok(wanted) => on = wanted, .Err(.Closed) => { bloodtype.os.Clipboard.stop(mut watch); return }, .Err(_) => {} }
-        }
-        bloodtype.os.Clipboard.stop(mut watch)
-    }
-}
 
 /// Tells what changes in the folders last ordered, until the orders end.
 fn watch_folders(orders: std.sync.Channel<Vec<str>>, done: std.sync.Sink<Landed>) needs { std.os.Libc, std.sys.Fs, std.sys.Clock, bloodtype.control.Poke } {

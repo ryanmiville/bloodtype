@@ -20,7 +20,7 @@ pub enum Fire {
     Timed { by: TaskTime, scheduled: u64, late: bool }
     /// Settings' Run Now or `bloodtype tasks run`, with the JSON given.
     Manual { data: Option<std.json.Value> }
-    Clipboard { text: str }
+    Clipboard { copy: Copied }
     Calendar
     Files { paths: Vec<str> }
     App { change: str, bundle: str, name: str }
@@ -57,7 +57,9 @@ fn Fire.event(f: Fire) -> std.json.Value {
     match f {
         .Timed { scheduled, late, .. } => { o.push("scheduled", std.json.Value.from_u64(scheduled)); o.push("late", .Bool(late)) }
         .Manual(.Some(data)) => o.push("data", data.clone())
-        .Clipboard(text) => o.push("text", .Str(text.clone()))
+        .Clipboard(.Text(text)) => o.push("text", .Str(text.clone()))
+        .Clipboard(.Files(files)) => o.push("files", list_of_text(files))
+        .Clipboard(.Image { image, .. }) => o.push("image", image.json())
         .Files(paths) => {
             let items = std.buf.new<std.json.Value>()
             for p in paths { items.push(.Str(p.clone())) }

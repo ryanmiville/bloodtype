@@ -99,6 +99,36 @@ fn perform_service(mut s: State, plugin: str, move call: bloodtype.plugins.Call,
             .Some(app) => send_service(mut s, plugin, m, move call, .Some(app), .Nothing)
             .None => refuse(mut s, plugin, call.id, "no installed app is called ${text_arg(call, 1)}")
         }
+        .ClipboardImageText => {
+            let path = try { clip_path(clip_folder(s.store.dir, plugin), text_arg(call, 0))? } catch { bloodtype.os.Refused { why } => { refuse(mut s, plugin, call.id, why); return } }
+            call.args = [.Str(path)]
+            send_service(mut s, plugin, m, move call, .None, .Nothing)
+        }
+        .ClipboardRemoveImages => {
+            // Queued after the Store write on the same disk worker.
+            let folder = clip_folder(s.store.dir, plugin)
+            let changes: Vec<bloodtype.store.Change> = []
+            for name in texts(arg(call, 0)) {
+                let path = try { clip_path(folder, name)? } catch { bloodtype.os.Refused { why } => { refuse(mut s, plugin, call.id, why); return } }
+                changes.push(.Remove(path))
+            }
+            for change in move changes { save(mut s, .Some(move change)) }
+            answer_call(mut s, plugin, call.id, .Null)
+        }
+        .ClipboardWriteItem | .PasteItem => {
+            let item = arg(call, 0)
+            if item.get_view("files") is .Some(_) {
+                match verdict(s, plugin, "files.search") {
+                    .Allow => {}
+                    .Ask => { ask_permission(mut s, plugin, "files.search", .Call(move call), mut cmds); return }
+                    .Refuse(why) => { refuse(mut s, plugin, call.id, why); return }
+                }
+            }
+            // Supply the folder ourselves, even if a caller sent extra arguments.
+            call.args = [item, .Str(clip_folder(s.store.dir, plugin))]
+            if m is .PasteItem { dispatch(mut s, .Dismiss, mut cmds) }
+            send_service(mut s, plugin, m, move call, .None, .Nothing)
+        }
         // Close the panel and hand focus back first, so the paste lands in the user's app.
         .PasteText => { dispatch(mut s, .Dismiss, mut cmds); send_service(mut s, plugin, m, move call, .None, .Nothing) }
         .MenusList | .MenusPress if s.host.front is .None => refuse(mut s, plugin, call.id, "no app was frontmost when Blood Type opened")

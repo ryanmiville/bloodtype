@@ -1,0 +1,151 @@
+/// Clipboard tasks. Only an opted-in task gets image files, and only in its own folder.
+/// Capture on the watcher: by the time a queued task runs the pasteboard may have changed.
+namespace bloodtype
+
+@derive(Eq)
+pub enum ClipOrder { Off, On { media: Vec<str> } }
+
+@derive(Eq)
+pub enum Copied {
+    Text { text: str }
+    Files { paths: Vec<str> }
+    Image { plugin: str, image: ClipImage }
+}
+
+@derive(Eq, std.Json)
+pub struct ClipImage { pub name: str, pub hash: str, pub width: u32, pub height: u32, pub bytes: u64 }
+
+fn ClipImage.json(i: ClipImage) -> std.json.Value {
+    try { std.json.decode<std.json.Value>(std.json.encode(i))? } catch { std.json.Bad { .. } => .Null }
+}
+
+fn clip_order(tasks: [Task]) -> ClipOrder {
+    let media: Vec<str> = []
+    let wanted = false
+    for t in tasks {
+        if t.is_off() { continue }
+        for g in t.triggers {
+            if g.kind != "clipboard" { continue }
+            wanted = true
+            if g.media && !media.contains(t.plugin) { media.push(t.plugin.clone()) }
+        }
+    }
+    if wanted { .On(move media) } else { .Off }
+}
+
+fn receives_copy(t: Task, copy: Copied) -> bool {
+    if t.is_off() { return false }
+    if copy is .Image { plugin, .. } && plugin != t.plugin { return false }
+    t.triggers.any({ g => g.kind == "clipboard" && (g.media || copy is .Text(_)) })
+}
+
+fn clip_folder(data: str, plugin: str) -> str { "${data}/plugins/${plugin}/support/clipboard" }
+
+/// Only names minted here. Neither a stored entry nor a plugin call may select another file.
+fn clip_path(folder: str, name: str) -> str fails { bloodtype.os.Refused } {
+    if name.ends_with(".png") && name.len() > 4 {
+        let id = name[0..name.len() - 4]
+        let digits = for i in 0..id.len() { if id.byte(i) < '0' || id.byte(i) > '9' { break false } } else { true }
+        if digits && id.len() <= 20 { return "${folder}/${name}" }
+    }
+    fail bloodtype.os.Refused { why: "Invalid clipboard image name" }
+}
+
+priv fn snapshot(session: bloodtype.platform.Session, folder: str, clip: bloodtype.os.Clip) -> Option<ClipImage>
+    needs { bloodtype.os.Clipboard, std.sys.Fs, std.sys.Clock } {
+    let name = "${std.sys.Clock.wall().ns}.png"
+    let file = "${folder}/${name}"
+    let temp = "${file}.part"
+    try {
+        std.sys.Fs.make_dir_all(folder)?
+        defer { std.sys.Fs.remove(temp) ?? () }
+        bloodtype.os.Clipboard.save_image(session, temp)?
+        // Never keep a replacement copy, especially one marked concealed or transient.
+        if bloodtype.os.Clipboard.read(session)? != clip { return .None }
+        if std.sys.Fs.stat(temp)?.len > 32 * 1024 * 1024 { return .None }
+        let bytes = std.sys.Fs.read(temp)?
+        let .Some((width, height)) = bloodtype.os.png_size(bytes) else { return .None }
+        let hash = "${std.hash.xxh64(bytes, 0)}"
+        std.sys.Fs.rename(temp, file)?
+        .Some(ClipImage { name, hash, width, height, bytes: bytes.len() })
+    } catch { std.sys.IoError { .. } | bloodtype.os.Refused { .. } => .None }
+}
+
+priv fn report_copy(done: std.sync.Sink<Landed>, move copy: Copied) needs { bloodtype.control.Poke } {
+    let _ = done.send(.Host(.Heard(.Copied(move copy))))
+    bloodtype.control.Poke.poke()
+}
+
+/// Hands on each new copy while told to, until the orders end.
+fn watch_clips(orders: std.sync.Channel<ClipOrder>, done: std.sync.Sink<Landed>, session: bloodtype.platform.Session, data: str)
+    needs { bloodtype.os.Clipboard, bloodtype.control.Poke, std.sys.Fs, std.sys.Clock } {
+    loop {
+        let order = try { orders.recv()? } catch { std.sync.ChannelClosed {} => return }
+        let watch = bloodtype.os.ClipWatch.new()
+        while order is .On(_) {
+            let next = bloodtype.os.next_clip(session, mut watch)
+            match orders.try_recv() {
+                .Ok(wanted) => order = wanted.clone()
+                .Err(.Closed) => { bloodtype.os.Clipboard.stop(mut watch); return }
+                .Err(_) => {}
+            }
+            let .On(media) = order else { break }
+            let .Some(clip) = next else { continue }
+            if !clip.files.is_empty() {
+                if !media.is_empty() { report_copy(done, .Files(clip.files.clone())) }
+            } else if clip.readable() is .Some(text) {
+                report_copy(done, .Text(text))
+            } else if clip.image is .Some(_) {
+                for plugin in media {
+                    if snapshot(session, clip_folder(data, plugin), clip) is .Some(image) {
+                        report_copy(done, .Image { plugin: plugin.clone(), image: image.clone() })
+                    }
+                }
+            }
+        }
+        bloodtype.os.Clipboard.stop(mut watch)
+    }
+}
+
+/// Check the whole selection before touching the clipboard. Like Tinycast, keep stale
+/// references in history so Copy Path still works even after a file moves.
+fn saved_item(item: std.json.Value, folder: str) -> bloodtype.os.Transfer needs { std.sys.Fs } fails { bloodtype.os.Refused } {
+    if item.get_view("image") is .Some(name) {
+        let path = clip_path(folder, name.as_str() ?? "")?
+        if !(std.sys.Fs.exists(path) ?? false) { fail bloodtype.os.Refused { why: "This clipboard image is no longer available" } }
+        return .Image(path)
+    }
+    let invalid = bloodtype.os.Refused { why: "Expected a saved image or a list of file paths" }
+    let .Some(.List { items }) = item.get_view("files") else { fail invalid }
+    if items.len() == 0 || items.len() > 32 { fail invalid }
+    let paths: Vec<str> = []
+    for i in 0..items.len() {
+        let path = items[i].as_str() ?? ""
+        if !path.starts_with("/") || path.contains("\u{0}") { fail invalid }
+        if !(std.sys.Fs.exists(path) ?? false) { fail bloodtype.os.Refused { why: "File moved or missing: ${std.path.file_name(path) ?? path}" } }
+        paths.push(path.clone())
+    }
+    .Files(move paths)
+}
+
+/// As in Tinycast, release the recognition model with the helper process. A slow
+/// first use of Vision can't keep a worker indefinitely. Both directions use pipes.
+fn image_text(path: str) -> str needs { std.sys.Process } fails { bloodtype.os.Refused } {
+    let failed = bloodtype.os.Refused { why: "Couldn't read text from this image" }
+    if !std.os.macos() { fail bloodtype.os.Refused { why: "Text recognition needs macOS" } }
+    let program = try { std.sys.Process.self_path()? } catch { _ => fail failed }
+    let result = try {
+        bloodtype.os.run(bloodtype.os.Program { name: program, args: ["--recognize-clipboard-image"], stdin: .Some(path.clone()), timeout_ms: 10_000 })?
+    } catch { _ => fail failed }
+    if result.status != 0 { fail failed }
+    result.stdout.clone()
+}
+
+fn recognize_clipboard_image() -> u8 needs { std.sys.Fs, std.sys.Stdio, bloodtype.os.Clipboard } {
+    try {
+        let path = std.sys.Fs.read_text("/dev/stdin")?
+        let text = bloodtype.os.Clipboard.image_text(path)?
+        std.sys.Stdio.write_out(text)?
+        0
+    } catch { std.sys.IoError { .. } | std.Malformed { .. } | bloodtype.os.Refused { .. } => 1 }
+}

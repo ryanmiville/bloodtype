@@ -72,7 +72,9 @@ fn check_permissions(mut s: State) {
 
 /// Steps task `i` and does what it asks.
 priv fn step_task(mut s: State, i: u64, move event: TaskEvent) {
+    let off = s.host.tasks.list[i].is_off()
     let effects = s.host.tasks.list[i].step(move event, s.now_ms, s.host.clock)
+    if off != s.host.tasks.list[i].is_off() { s.host.watch.stale = true }
     let (plugin, id) = (s.host.tasks.list[i].plugin.clone(), s.host.tasks.list[i].id.clone())
     for effect in move effects {
         match move effect {
@@ -129,7 +131,20 @@ fn fire_tasks(mut s: State, fires: |bloodtype.plugins.Trigger| -> Option<Fire>) 
 /// A watcher noticed something.
 fn heard(mut s: State, move what: Heard) {
     match move what {
-        .Copied(text) => fire_tasks(mut s) { g => if g.kind == "clipboard" { .Some(.Clipboard(text.clone())) } else { .None } }
+        .Copied(copy) => {
+            let delivered = false
+            for i in 0..s.host.tasks.list.len() {
+                if !receives_copy(s.host.tasks.list[i], copy) { continue }
+                step_task(mut s, i, .Fired(.Clipboard(copy.clone())))
+                delivered = true
+            }
+            // The task may have switched off while the watcher was writing the PNG.
+            if !delivered && copy is .Image { plugin, image } {
+                let folder = clip_folder(s.store.dir, plugin)
+                save(mut s, .Some(.Remove("${folder}/${image.name}")))
+            }
+            tick_tasks(mut s)
+        }
         .Calendar => fire_tasks(mut s) { g => if g.kind == "calendar" { .Some(.Calendar) } else { .None } }
         .Change(change) => changed(mut s, change)
         .Files(paths) => {

@@ -81,6 +81,8 @@ pub shareable service Clipboard {
     fn write_image(session: bloodtype.platform.Session, path: str) fails { Refused }
     /// Saves the picture on the clipboard as a PNG file at `path`.
     fn save_image(session: bloodtype.platform.Session, path: str) fails { Refused }
+    /// On-device text recognition for a saved clipboard picture, on a worker.
+    fn image_text(path: str) -> str fails { Refused }
     /// Waits up to half a second and answers whether there may be something new.
     fn changed(session: bloodtype.platform.Session, mut watch: ClipWatch) -> bool
     /// Lets go of what `watch` holds.
@@ -120,6 +122,7 @@ pub layer Clipboard.Native: Clipboard needs { Cf, ClipSys, LoginSys, AppSys, std
     fn save_image(session: bloodtype.platform.Session, path: str) fails { Refused } {
         if std.os.macos() { mac_clip_save(path)? } else { linux_clip_save(session, path)? }
     }
+    fn image_text(path: str) -> str fails { Refused } { mac_image_text(path)? }
     fn changed(session: bloodtype.platform.Session, mut watch: ClipWatch) -> bool {
         if !std.os.macos() { return linux_clip_changed(session, mut watch) }
         pause(LOOK_MS)

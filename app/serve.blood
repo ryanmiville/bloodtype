@@ -22,8 +22,13 @@ struct Asked { does: bloodtype.plugins.Method, plugin: str, call: bloodtype.plug
 /// System Settings still shows it on. Then the text is copied instead, and Settings opens there.
 fn paste_text(session: bloodtype.platform.Session, front: Option<i64>, text: str, back: u64, done: std.sync.Sink<Landed>)
     needs { std.sys.Process, std.sys.Clock, bloodtype.os.Desktop, bloodtype.os.Clipboard, bloodtype.os.Accessibility, bloodtype.control.Poke } fails { bloodtype.os.Refused } {
-    if !std.os.macos() || bloodtype.os.Accessibility.trusted(false) { bloodtype.os.paste_into(session, front, text, back)?; return }
-    bloodtype.os.Clipboard.write_text(session, text)?
+    paste_item(session, front, .Text(text.clone()), back, done)?
+}
+
+priv fn paste_item(session: bloodtype.platform.Session, front: Option<i64>, item: bloodtype.os.Transfer, back: u64, done: std.sync.Sink<Landed>)
+    needs { std.sys.Process, std.sys.Clock, bloodtype.os.Desktop, bloodtype.os.Clipboard, bloodtype.os.Accessibility, bloodtype.control.Poke } fails { bloodtype.os.Refused } {
+    if !std.os.macos() || bloodtype.os.Accessibility.trusted(false) { item.paste(session, front, back)?; return }
+    item.write(session)?
     let _ = done.send(.Host(.OnlyCopied))
     bloodtype.control.Poke.poke()
     bloodtype.os.open_accessibility_settings()?
@@ -67,6 +72,12 @@ fn serve(session: bloodtype.platform.Session, mut path: LoginPath, a: Asked, don
         .ClipboardReadText => {
             let clip = bloodtype.os.Clipboard.read(session)?
             .Str(clip.readable() ?? "")
+        }
+        .ClipboardImageText => .Str(image_text(text_arg(call, 0))?)
+        .ClipboardWriteItem | .PasteItem => {
+            let item = saved_item(arg(call, 0), text_arg(call, 1))?
+            if a.does is .PasteItem { paste_item(session, front, item, 0, done)? } else { item.write(session)? }
+            .Null
         }
         .PasteText => {
             let back = if arg(call, 1).get_view("cursor") is .Some(c) { std.num.max(c.as_f64() ?? 0.0, 0.0).to_u64() } else { 0 }

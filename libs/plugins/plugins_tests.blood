@@ -183,3 +183,47 @@ test "pinned MCP commands accept named fields and keep the confirmation before t
         assert(call.args[2] == std.json.Value.parse("{\"line\":2,\"where\":\"end\",\"copy\":true}")?)
     }
 }
+
+test "clipboard history preserves text and pins, filters media and releases only discarded snapshots" {
+    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+        let (manifest, modules) = folder("clipboard-history")?
+        let store = std.json.Value.parse("""
+            {"entries":[{"id":"t","text":"before","at":1,"pinned":true},
+                        {"id":"i","image":{"name":"1.png","hash":"h","width":20,"height":10,"bytes":100},"at":2,"pinned":true}]}
+            """)?
+        let (box, start) = Sandbox.start(move manifest, std.sys.Fs.read_text(RUNTIME)?, modules.view_of(), World { store, prefs: empty(), environment: empty() })?
+        let adds = start.contributions ?? Contributions {}
+        assert(adds.tasks[0].triggers[0].media)
+        let shot = std.json.Value.parse("""
+            {"on":"clipboard","image":{"name":"2.png","hash":"h","width":20,"height":10,"bytes":100}}
+            """)?
+        let step = box.invoke(1, .Task("capture"), [shot])?
+        let entries = (step.store ?? empty()).get("entries")?
+        assert(entries.at(0)?.get("id")? == .Str("i") && entries.at(0)?.get("pinned")? == .Bool(true))
+        assert(entries.at(1)?.get("text")? == .Str("before"))
+        assert(step.calls.len() == 1 && step.calls[0].method == "Clipboard.RemoveImages")
+        assert(step.calls[0].args[0].at(0)? == .Str("1.png"))
+        let _ = box.settle(step.calls[0].id, true, .Null)?
+        let files = std.json.Value.parse("""
+            {"on":"clipboard","files":["/Plans/Budget.xlsx","/Plans/Notes"]}
+            """)?
+        let group = box.invoke(2, .Task("capture"), [files])?
+        let file_id = (group.store ?? empty()).get("entries")?.at(0)?.get("id")?
+        let render = Target.View { id: "history", hook: .Render }
+        let by_file = box.invoke(3, render, [.Null, .Str(""), .Str("files")])?
+        let section = by_file.results[0].value.get("sections")?.at(0)?
+        assert(section.get("subtitle")? == .Str("1") && section.get("items")?.at(0)?.get("title")? == .Str("2 Files"))
+        let action = Target.View { id: "history", hook: .Action }
+        let paste = box.invoke(4, action, [.Str("paste"), file_id])?
+        assert(paste.calls[0].method == "Paste.Item" && paste.calls[0].args[0].get("files")?.at(1)? == .Str("/Plans/Notes"))
+        let _ = box.settle(paste.calls[0].id, true, .Null)?
+        let write = box.invoke(5, action, [.Str("copy"), .Str("i")])?
+        assert(write.calls[0].method == "Clipboard.WriteItem" && write.calls[0].args[0].get("image")? == .Str("2.png"))
+        let _ = box.settle(write.calls[0].id, true, .Null)?
+        let clear = box.invoke(6, action, [.Str("clear"), .Null])?
+        assert(!clear.calls.any({ c => c.method == "Clipboard.RemoveImages" }))
+        assert((clear.store ?? empty()).get("entries")?.at(0)?.get("id")? == .Str("i"))
+        let delete = box.invoke(7, action, [.Str("delete"), .Str("i")])?
+        assert(delete.calls[0].method == "Clipboard.RemoveImages" && delete.calls[0].args[0].at(0)? == .Str("2.png"))
+    }
+}

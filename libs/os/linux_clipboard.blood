@@ -39,7 +39,7 @@ fn linux_clip_read(session: bloodtype.platform.Session) -> Clip needs { std.sys.
     let wanted = if session.display is .Wayland { "text/plain;charset=utf-8" } else { "UTF8_STRING" }
     if has.contains("\n${wanted}\n") || has.contains("\nSTRING\n") || has.contains("\ntext/plain\n") {
         let text = linux_paste(session, wanted, false)?
-        return Clip { origin: if is_transient(session, text) { .Transient } else { .Normal }, text: .Some(text) }
+        if !text.trim().is_empty() || !has.contains("\nimage/png\n") { return Clip { origin: if is_transient(session, text) { .Transient } else { .Normal }, text: .Some(text) } }
     }
     if has.contains("\nimage/png\n") {
         let (name, args) = paste_args(session, "image/png", false)

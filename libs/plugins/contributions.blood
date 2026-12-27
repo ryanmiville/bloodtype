@@ -86,6 +86,8 @@ pub struct Trigger {
     /// `start`, `clipboard`, `calendar`, `wake`, `sleep`, `lock`, `unlock`, `power`, `network`,
     /// `every`, `at`, `files`, `app`, `battery` or `mcp`; the fields below go with the last six.
     pub kind: str
+    /// A clipboard trigger that also wants images and files.
+    pub media: bool = false
     pub seconds: f64 = 0.0
     /// Minutes after midnight, on `days` (bit 0 is Monday).
     pub times: Vec<u32> = []

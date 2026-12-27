@@ -1,0 +1,19 @@
+namespace bloodtype.kit
+
+test "a command tile and a plain Lucide symbol can share a name and size" {
+    let icons = Icons.new("ring\t<circle cx=\"12\" cy=\"12\" r=\"8\"/>\n", 2.0)
+    for side in [52u32, 80u32] {
+        let command = IconKey { name: "ring", side, paint: .Command }
+        let plain = IconKey { name: "ring", side, paint: .Plain(0xececeeff) }
+        assert(command != plain)
+        let .Some(tile) = raster_icon(icons, command) else { assert(false); return }
+        let .Some(line) = raster_icon(icons, plain) else { assert(false); return }
+        let center = (tile.height / 2 * tile.width + tile.width / 2) * 4
+        assert(tile.pixels[3] == 0)
+        assert(tile.pixels[center + 3] == 255)
+        assert(line.pixels[center + 3] == 0)
+        let bright = false
+        for i in 0..tile.width * tile.height { if tile.pixels[i * 4] > 150 && tile.pixels[i * 4 + 3] == 255 { bright = true } }
+        assert(bright)
+    }
+}

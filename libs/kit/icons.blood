@@ -4,12 +4,15 @@
 /// `Icons.settle` draws what was asked for, and the caller draws the window again before it shows.
 namespace bloodtype.kit
 
+@derive(Copy, Eq, Hash)
+priv enum IconPaint { Plain { rgba: u32 }, Command }
+
 @derive(Eq, Hash)
 priv struct IconKey {
     name: str
     /// The side in pixels.
     side: u32
-    rgba: u32
+    paint: IconPaint
 }
 
 pub struct Icons {
@@ -80,7 +83,16 @@ pub fn Icons.has(icons: Icons, name: str) -> bool { icons.at.contains_str(name) 
 
 /// The icon called `name`, `size` points square, in `rgba`.
 pub fn Icons.draw<Msg>(mut icons: Icons, mut v: ui.View<Msg>, key: str, name: str, size: f32, rgba: u32) {
-    let want = IconKey { name: name.clone(), side: std.f32.round(size * icons.scale).to_u32(), rgba }
+    icons.draw_painted(mut v, key, name, size, .Plain(rgba))
+}
+
+/// A built-in command has its own background, so its ink is independent of theme and selection.
+pub fn Icons.command<Msg>(mut icons: Icons, mut v: ui.View<Msg>, key: str, name: str, size: f32) {
+    icons.draw_painted(mut v, key, name, size, .Command)
+}
+
+priv fn Icons.draw_painted<Msg>(mut icons: Icons, mut v: ui.View<Msg>, key: str, name: str, size: f32, paint: IconPaint) {
+    let want = IconKey { name: name.clone(), side: std.f32.round(size * icons.scale).to_u32(), paint }
     let id = match icons.drawn.get_view(want) {
         .Some(id) => id.to_owned()
         .None => {
@@ -98,7 +110,7 @@ pub fn Icons.settle(mut icons: Icons, mut w: ui.Window) -> bool needs { ui.Windo
     for key in move wanted {
         if icons.drawn.contains(key) { continue }
         // A name nothing draws keeps its empty box, once and for all.
-        let id = match icons.raster(key) {
+        let id = match raster_icon(icons, key) {
             .Some(s) => w.upload_image(s.pixels, s.width, s.height)
             .None => ui.ImageId.none()
         }
@@ -107,18 +119,37 @@ pub fn Icons.settle(mut icons: Icons, mut w: ui.Window) -> bool needs { ui.Windo
     true
 }
 
-priv fn Icons.raster(icons: Icons, key: IconKey) -> Option<svg.Surface> {
-    let ink = hex(key.rgba)
-    let doc = ""
-    for own in OWN {
-        if own.name == key.name {
-            doc = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${own.view} ${own.view}\" color=\"#${ink}\">${own.body}</svg>"
+priv fn raster_icon(icons: Icons, key: IconKey) -> Option<svg.Surface> {
+    let .Some(doc) = icon_svg(icons, key) else { return .None }
+    try { .Some(svg.render(doc, key.side.to_u64(), key.side.to_u64())?) } catch { svg.Error.CanvasTooLarge { .. } | svg.Error.InvalidDimension => .None }
+}
+
+priv fn icon_svg(icons: Icons, key: IconKey) -> Option<str> {
+    if key.paint is .Plain(rgba) {
+        for own in OWN {
+            if own.name == key.name {
+                let ink = hex(rgba)
+                return .Some("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${own.view} ${own.view}\" color=\"#${ink}\">${own.body}</svg>")
+            }
         }
     }
-    if doc.is_empty() {
-        let .Some(span) = icons.at.get_view_str(key.name) else { return .None }
-        let body = icons.source[span.0..span.1]
-        doc = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" color=\"#${ink}\" stroke=\"#${ink}\" stroke-width=\"${STROKE}\" stroke-linecap=\"round\" stroke-linejoin=\"round\">${body}</svg>"
+    let .Some(span) = icons.at.get_view_str(key.name) else { return .None }
+    let body = icons.source[span.0..span.1]
+    match key.paint {
+        .Command => .Some(command_svg(body))
+        .Plain(rgba) => {
+            let ink = hex(rgba)
+            .Some("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" color=\"#${ink}\" stroke=\"#${ink}\" stroke-width=\"${STROKE}\" stroke-linecap=\"round\" stroke-linejoin=\"round\">${body}</svg>")
+        }
     }
-    try { .Some(svg.render(doc, key.side.to_u64(), key.side.to_u64())?) } catch { _ => .None }
+}
+
+/// Match Rex's dark app icon. In a 40 pt favorite, the squircle spans 31.5 pt
+/// and the centered Lucide view box spans 23 pt. Rasterize both as one image.
+priv fn command_svg(body: str) -> str {
+    let shade = "<linearGradient id=\"tile\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#202020\"/><stop offset=\"1\" stop-color=\"#0d0d0d\"/></linearGradient>"
+    let edge = "M20 4.25 C27.2 4.25 30.3 4.25 33 7 S35.75 12.8 35.75 20 S35.75 30.3 33 33 S27.2 35.75 20 35.75 S9.7 35.75 7 33 S4.25 27.2 4.25 20 S4.25 9.7 7 7 S12.8 4.25 20 4.25Z"
+    let tile = "<path d=\"${edge}\" fill=\"url(#tile)\" stroke=\"#ffffff16\" stroke-width=\"0.6\"/>"
+    let glyph = "<g transform=\"translate(8.5 8.5) scale(0.9583333)\" fill=\"none\" stroke=\"#ececee\" stroke-width=\"1.25\" stroke-linecap=\"round\" stroke-linejoin=\"round\">${body}</g>"
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><defs>${shade}</defs>${tile}${glyph}</svg>"
 }

@@ -94,6 +94,10 @@ priv fn ends_width(s: State, mut look: kit.Look, mut v: ui.View<Msg>, r: bloodty
 
 /// An app whose picture hasn't landed (or has none) shows its initial.
 fn row_icon(s: State, mut look: kit.Look, mut v: ui.View<Msg>, r: bloodtype.launcher.Row, slot: Slot) {
+    if r.icon is .Image(image) && image.get().source is .Symbol(name) && look.icons.has(name) && command_tile(s, r.target) {
+        look.icons.command(mut v, "lead", name, slot.w)
+        return
+    }
     if r.icon is .File(path) {
         if look.pictures.get(kit.PictureKey.fit("app:${path}", slot.w, slot.h)) is .None { icon(s, mut look, mut v, "lead", .Glyph(initial(r.title)), slot); return }
     }
@@ -165,5 +169,19 @@ priv fn greeting(h: bloodtype.views.Header, look: kit.Look, mut v: ui.View<Msg>)
                 kit.marked(look, mut v, "body", a.body, t.row_detail, .SecondaryText, .Text, look.style.panel_w() - 32.0 - 36.0 - 360.0)
             }
         }
+    }
+}
+
+/// Shared by compact favorites and root results. Keep view items and user plugins as authored.
+priv fn command_tile(s: State, target: bloodtype.launcher.Target) -> bool {
+    let id = match target {
+        .Action(id) => id
+        .Argument { id, .. } => id
+        _ => return false
+    }
+    match id {
+        .Command(_) => true
+        .PluginCommand { plugin, .. } => s.plugins.builtin.contains(plugin)
+        _ => false
     }
 }

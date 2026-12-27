@@ -205,7 +205,7 @@ module.exports = plugin.defineLauncher((ctx) => {
         title: "My Schedule",
         subtitle: "Calendar",
         keywords: ["calendar", "meetings", "events", "agenda", "today"],
-        icon: { asset: "assets/calendar.png", tint: "purple" },
+        icon: { symbol: "calendar-days" },
         /** @returns {Promise<ViewData>} */
         async render(props, query, filter) {
             // Opening the view is the gesture that may ask for access (never a background task).
